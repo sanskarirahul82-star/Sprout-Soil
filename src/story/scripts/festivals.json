@@ -1,0 +1,108 @@
+{
+  "spring": {
+    "id": "festival_spring",
+    "title": "Blossom Tea Morning",
+    "start": "f1",
+    "nodes": {
+      "f1": {
+        "speaker": "mei",
+        "expression": "happy",
+        "text": "Happy Spring! The apple and peach boughs are blushing pink, and everyone brought warm teacups down to the meadow.",
+        "next": "f2"
+      },
+      "f2": {
+        "speaker": "kiki",
+        "expression": "surprised",
+        "text": "I baked petal scones! Here — take a festive pouch of seeds to kick off the new season!",
+        "effects": { "seeds": { "strawberry": 2, "lavender": 1 }, "coins": 40, "hearts": { "mei": 20, "kiki": 20 } }
+      }
+    }
+  },
+  "summer": {
+    "id": "festival_summer",
+    "title": "Solstice Lantern Glow",
+    "start": "f1",
+    "nodes": {
+      "f1": {
+        "speaker": "sora",
+        "expression": "happy",
+        "text": "Summer's arrived in Cloverhollow! Wait until dusk — golden pollen gives way to dozens of glowing fireflies.",
+        "next": "f2"
+      },
+      "f2": {
+        "speaker": "barnaby",
+        "expression": "proud",
+        "text": "Long sunny days mean rapid berries, corn, and tomatoes. Go make those raised beds sing!",
+        "effects": { "seeds": { "sunflower": 2, "corn": 2 }, "coins": 55, "hearts": { "sora": 20, "barnaby": 20 } }
+      }
+    }
+  },
+  "autumn": {
+    "id": "festival_autumn",
+    "title": "Harvest Moon Gathering",
+    "start": "f1",
+    "nodes": {
+      "f1": {
+        "speaker": "barnaby",
+        "expression": "happy",
+        "text": "Smell that crisp amber air? Autumn leaves are swirling past the windmill, and it's prime Cottage Pumpkin weather!",
+        "next": "f2"
+      },
+      "f2": {
+        "speaker": "mei",
+        "expression": "blush",
+        "text": "Try tucking Sweet Corn beside a Pumpkin this season — you might catch the shimmer of Amber Squash.",
+        "effects": { "seeds": { "pumpkin": 2, "carrot": 2 }, "compost": 2, "hearts": { "barnaby": 20, "mei": 20 } }
+      }
+    }
+  },
+  "winter": {
+    "id": "festival_winter",
+    "title": "Frostlight Hearth",
+    "start": "f1",
+    "nodes": {
+      "f1": {
+        "speaker": "kiki",
+        "expression": "happy",
+        "text": "Ooh, frosted meadow grass! Don't worry — our chimney smoke is curling warm, and the Glass Greenhouse keeps row one snug as a mitten!",
+        "next": "f2"
+      },
+      "f2": {
+        "speaker": "sora",
+        "expression": "proud",
+        "text": "Winter crops fetch higher prices at my stall too. Here's a hot-cocoa stipend to keep those spirits bright!",
+        "effects": { "coins": 90, "compost": 2, "hearts": { "kiki": 20, "sora": 20 } }
+      }
+    }
+  },
+  "prestige": {
+    "id": "festival_prestige",
+    "title": "Turning of the Golden Year",
+    "start": "p1",
+    "nodes": {
+      "p1": {
+        "speaker": "mei",
+        "expression": "surprised",
+        "text": "Do you hear the wind chimes? Cloverhollow has turned into a brand-new Year, glistening with Golden Heirloom Seeds!",
+        "next": "p2"
+      },
+      "p2": {
+        "speaker": "barnaby",
+        "expression": "proud",
+        "text": "Carved the new Year right above the porch door! Every heirloom seed permanently speeds growth and raises every sale price.",
+        "next": "p3"
+      },
+      "p3": {
+        "speaker": "sora",
+        "expression": "happy",
+        "text": "Even rarer heirloom blooms unlock in higher Years — Starlight Turnips, Golden Roses, and endless village stories!",
+        "next": "p4"
+      },
+      "p4": {
+        "speaker": "kiki",
+        "expression": "blush",
+        "text": "Let's grow our prettiest garden yet! Welcome to a brand-new chapter of Sprout & Soil!"
+      }
+    }
+  }
+}

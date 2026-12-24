@@ -1,0 +1,102 @@
+{
+  "character": "kiki",
+  "chapters": [
+    {
+      "chapter": 1,
+      "title": "Puddles & Frog Promises",
+      "start": "k1",
+      "nodes": {
+        "k1": {
+          "speaker": "kiki",
+          "expression": "surprised",
+          "text": "Shh! Look beside the lily pad — a tiny green tree frog just sneezed! That means cozy rain is brewing soon!",
+          "next": "k2"
+        },
+        "k2": {
+          "speaker": "kiki",
+          "expression": "happy",
+          "text": "When rain visits Cloverhollow, every outdoor bed gets soaked automatically. And the wet soil sparkles like melted chocolate!",
+          "choices": [
+            {
+              "label": "Want to forage together sometimes?",
+              "next": "k3",
+              "effects": { "hearts": { "kiki": 55 }, "compost": 2 }
+            },
+            {
+              "label": "Rainy days sound super cozy!",
+              "next": "k3b",
+              "effects": { "hearts": { "kiki": 50 }, "weather": "rain" }
+            }
+          ]
+        },
+        "k3": {
+          "speaker": "kiki",
+          "expression": "proud",
+          "text": "Yes!! I'm practically bursting! Starting at 2 hearts I'll sneak over to water dry plots for you whenever I pass by!"
+        },
+        "k3b": {
+          "speaker": "kiki",
+          "expression": "happy",
+          "text": "Right?! Listen closely — I'll do my tiny mushroom-beret rain dance and summon a gentle shower right now!"
+        }
+      }
+    },
+    {
+      "chapter": 2,
+      "title": "Secret Forest Compost",
+      "start": "k1",
+      "nodes": {
+        "k1": {
+          "speaker": "kiki",
+          "expression": "happy",
+          "text": "Ta-da! Found the fluffiest pine-needle compost behind the wishing well! Crops grow WAY faster with a scoop of this stuff.",
+          "next": "k2"
+        },
+        "k2": {
+          "speaker": "kiki",
+          "expression": "blush",
+          "text": "I saved half my basket just for you. Don't tell Barnaby — I accidentally stepped in his sawdust pile to get it.",
+          "effects": { "hearts": { "kiki": 70 }, "compost": 3, "seeds": { "blueberry": 2 } }
+        }
+      }
+    },
+    {
+      "chapter": 3,
+      "title": "Firefly Lantern Parade",
+      "start": "k1",
+      "nodes": {
+        "k1": {
+          "speaker": "kiki",
+          "expression": "thoughtful",
+          "text": "Did you know fireflies only gather around gardens where people laugh out loud? Yours has the biggest cloud I've ever seen!",
+          "next": "k2"
+        },
+        "k2": {
+          "speaker": "kiki",
+          "expression": "happy",
+          "text": "From now on, whenever I spot wild seeds in the hollow, I'll tuck them right into your pouch!",
+          "effects": { "hearts": { "kiki": 85 }, "seeds": { "melon": 2, "tomato": 2 } }
+        }
+      }
+    },
+    {
+      "chapter": 4,
+      "title": "Keeper of the Hollow",
+      "start": "k1",
+      "nodes": {
+        "k1": {
+          "speaker": "kiki",
+          "expression": "proud",
+          "text": "I officially dub you Honorary Forest Sprite of Cloverhollow! Your mushroom beret is invisible so it won't mess up your hair.",
+          "next": "k2"
+        },
+        "k2": {
+          "speaker": "kiki",
+          "expression": "blush",
+          "text": "Thank you for making this valley feel like home, forever and ever.",
+          "effects": { "hearts": { "kiki": 100 }, "compost": 4, "seeds": { "ambersquash": 1 } }
+        }
+      }
+    }
+  ]
+}

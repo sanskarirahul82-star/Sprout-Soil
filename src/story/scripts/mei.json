@@ -1,0 +1,137 @@
+{
+  "character": "mei",
+  "chapters": [
+    {
+      "chapter": 1,
+      "title": "Secret of Neighboring Roots",
+      "start": "m1",
+      "nodes": {
+        "m1": {
+          "speaker": "mei",
+          "expression": "happy",
+          "text": "Oh! Look at your hands — already dusted with rich brown soil. That's how you know a garden trusts you.",
+          "next": "m2"
+        },
+        "m2": {
+          "speaker": "mei",
+          "expression": "thoughtful",
+          "text": "Can I share a little botanist's secret? Plants love to whisper to their neighbors across wooden rails.",
+          "choices": [
+            {
+              "label": "Like hybrid cross-pollination?",
+              "next": "m3a",
+              "effects": { "hearts": { "mei": 45 } }
+            },
+            {
+              "label": "Do they sing when it rains too?",
+              "next": "m3b",
+              "effects": { "hearts": { "mei": 40 }, "compost": 1 }
+            }
+          ]
+        },
+        "m3a": {
+          "speaker": "mei",
+          "expression": "surprised",
+          "text": "Yes! Try planting Meadow Berry right next to Cobalt Berry. When golden bees hum between them, you might discover a glowing Moonberry!",
+          "next": "m4"
+        },
+        "m3b": {
+          "speaker": "mei",
+          "expression": "blush",
+          "text": "Heehee, I like to think they hum! Here's some leaf-mold compost — and try planting Sunbeam Bloom beside Calm Lavender someday.",
+          "next": "m4"
+        },
+        "m4": {
+          "speaker": "mei",
+          "expression": "proud",
+          "text": "I'll keep giving you a neighbor discount on my rare seed packets too. Take these Berry seeds to experiment!",
+          "effects": { "seeds": { "strawberry": 2, "blueberry": 2 }, "hearts": { "mei": 30 } }
+        }
+      }
+    },
+    {
+      "chapter": 2,
+      "title": "Pressed Petals in the Margin",
+      "start": "m1",
+      "nodes": {
+        "m1": {
+          "speaker": "mei",
+          "expression": "thoughtful",
+          "text": "I brought my old field journal out to the pond... I've been pressing petals from every season since I was tiny.",
+          "next": "m2"
+        },
+        "m2": {
+          "speaker": "mei",
+          "expression": "blush",
+          "text": "Lately, though, half the pages are full of notes about *your* garden. You make even plain Turnips feel radiant.",
+          "choices": [
+            {
+              "label": "Let's fill the Almanac together!",
+              "next": "m3",
+              "effects": { "hearts": { "mei": 60 }, "seeds": { "lavender": 2, "sunflower": 2 } }
+            },
+            {
+              "label": "You're the real magic in this meadow.",
+              "next": "m3",
+              "effects": { "hearts": { "mei": 75 }, "seeds": { "lavender": 2 } }
+            }
+          ]
+        },
+        "m3": {
+          "speaker": "mei",
+          "expression": "happy",
+          "text": "Promise? Here — Sunbeam Bloom and Calm Lavender seeds. Put them side by side and watch for Sunblossom sparks!"
+        }
+      }
+    },
+    {
+      "chapter": 3,
+      "title": "Lanterns Over Moonberries",
+      "start": "m1",
+      "nodes": {
+        "m1": {
+          "speaker": "mei",
+          "expression": "surprised",
+          "text": "Wait — hold completely still! There's a tiny golden speck of pollen right on the tip of your nose.",
+          "next": "m2"
+        },
+        "m2": {
+          "speaker": "mei",
+          "expression": "blush",
+          "text": "When twilight settles and the fireflies wake up, this whole homestead feels like a glass terrarium full of wishes.",
+          "choices": [
+            {
+              "label": "Thank you for teaching me to slow down.",
+              "next": "m3",
+              "effects": { "hearts": { "mei": 85 }, "compost": 3, "coins": 60 }
+            }
+          ]
+        },
+        "m3": {
+          "speaker": "mei",
+          "expression": "proud",
+          "text": "And thank you for giving Cloverhollow its heartbeat back. If you ever start a New Season, carry a Moonberry paired with a Turnip — legend says it blooms into Starlight."
+        }
+      }
+    },
+    {
+      "chapter": 4,
+      "title": "The Botanist's Keepsake",
+      "start": "m1",
+      "nodes": {
+        "m1": {
+          "speaker": "mei",
+          "expression": "happy",
+          "text": "I stitched a little pressed-leaf bookmark for you. Every time a new Year turns, I'll add another petal from your garden.",
+          "next": "m2"
+        },
+        "m2": {
+          "speaker": "mei",
+          "expression": "blush",
+          "text": "No matter how many harvests pass, watching sprouts curl toward the morning sun with you is still my favorite chapter.",
+          "effects": { "hearts": { "mei": 100 }, "seeds": { "moonberry": 1, "sunblossom": 1 }, "coins": 120 }
+        }
+      }
+    }
+  ]
+}

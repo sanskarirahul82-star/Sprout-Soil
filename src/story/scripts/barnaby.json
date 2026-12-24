@@ -1,0 +1,125 @@
+{
+  "character": "barnaby",
+  "chapters": [
+    {
+      "chapter": 1,
+      "title": "Cedar Sawdust & Good Tea",
+      "start": "b1",
+      "nodes": {
+        "b1": {
+          "speaker": "barnaby",
+          "expression": "happy",
+          "text": "Morning, neighbor! Hear that steady creak of the windmill sails? Just tightened the oak hub myself before sunrise.",
+          "next": "b2"
+        },
+        "b2": {
+          "speaker": "barnaby",
+          "expression": "proud",
+          "text": "One garden bed's a grand start, sure, but wait till you see sixteen crisp cedar boxes lined up like neat biscuit tins!",
+          "choices": [
+            {
+              "label": "Build me more beds when I'm ready!",
+              "next": "b3",
+              "effects": { "hearts": { "barnaby": 50 }, "coins": 30 }
+            },
+            {
+              "label": "Tell me about the glass Greenhouse!",
+              "next": "b3b",
+              "effects": { "hearts": { "barnaby": 55 } }
+            }
+          ]
+        },
+        "b3": {
+          "speaker": "barnaby",
+          "expression": "happy",
+          "text": "You got it! Just tap any staked plot or open the Build drawer. The better pals we are, the softer my timber prices get!",
+          "effects": { "compost": 1 }
+        },
+        "b3b": {
+          "speaker": "barnaby",
+          "expression": "surprised",
+          "text": "Oh, the Greenhouse is my proudest blueprint! It spans the entire back row — keeps winter frost away and doubles growth speed. We'll raise it together!"
+        }
+      }
+    },
+    {
+      "chapter": 2,
+      "title": "Copper Pipes & Morning Mist",
+      "start": "b1",
+      "nodes": {
+        "b1": {
+          "speaker": "barnaby",
+          "expression": "thoughtful",
+          "text": "Ever wake up with sore wrists from hauling a rusty watering can back and forth from the well?",
+          "next": "b2"
+        },
+        "b2": {
+          "speaker": "barnaby",
+          "expression": "proud",
+          "text": "I've been hammering out spinning Copper Sprinklers. One sprinkler keeps its own bed AND every neighbor touching it glistening wet!",
+          "choices": [
+            {
+              "label": "Barnaby, you're a lifesaver!",
+              "next": "b3",
+              "effects": { "hearts": { "barnaby": 65 }, "coins": 55 }
+            }
+          ]
+        },
+        "b3": {
+          "speaker": "barnaby",
+          "expression": "blush",
+          "text": "Aw, shucks, I just like hearing water hiss over warm loam. Here's a little coin rebate toward your next upgrade!"
+        }
+      }
+    },
+    {
+      "chapter": 3,
+      "title": "Blueprints for Winter",
+      "start": "b1",
+      "nodes": {
+        "b1": {
+          "speaker": "barnaby",
+          "expression": "thoughtful",
+          "text": "Between you and me, I almost stopped carpentry two autumns ago. Nobody wanted anything built with patience anymore.",
+          "next": "b2"
+        },
+        "b2": {
+          "speaker": "barnaby",
+          "expression": "happy",
+          "text": "Then you moved into this cottage and turned a single weed patch into something folks walk miles to see. Kept my hands busy and my heart full.",
+          "choices": [
+            {
+              "label": "You built the soul of Cloverhollow.",
+              "next": "b3",
+              "effects": { "hearts": { "barnaby": 90 }, "seeds": { "pumpkin": 2, "corn": 2 } }
+            }
+          ]
+        },
+        "b3": {
+          "speaker": "barnaby",
+          "expression": "blush",
+          "text": "Hey now, sawdust's getting in my eyes! Take these Pumpkin and Sweet Corn seeds — rumor says they cross into sweet Amber Squash."
+        }
+      }
+    },
+    {
+      "chapter": 4,
+      "title": "A Homestead Built to Last",
+      "start": "b1",
+      "nodes": {
+        "b1": {
+          "speaker": "barnaby",
+          "expression": "proud",
+          "text": "Look at that craftsmanship! Windmill turning, bees humming, soil dark as espresso. My granddad would tip his flannel cap to you.",
+          "next": "b2"
+        },
+        "b2": {
+          "speaker": "barnaby",
+          "expression": "happy",
+          "text": "Whenever you're ready to usher in a New Season, I'll carve your next Year right onto the farmhouse beam!",
+          "effects": { "hearts": { "barnaby": 100 }, "coins": 140, "compost": 2 }
+        }
+      }
+    }
+  ]
+}

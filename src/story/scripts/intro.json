@@ -1,0 +1,60 @@
+{
+  "id": "intro",
+  "title": "A Quiet Meadow Morning",
+  "start": "n1",
+  "nodes": {
+    "n1": {
+      "speaker": "mei",
+      "expression": "happy",
+      "text": "Good morning! You finally made it to Cloverhollow. Doesn't the air smell like warm cedar and fresh clover?",
+      "next": "n2"
+    },
+    "n2": {
+      "speaker": "mei",
+      "expression": "thoughtful",
+      "text": "I know the old garden looks a little sleepy right now — just one weed-tangled bed, a rusty watering can, and a pocket of Turnip seeds.",
+      "next": "n3"
+    },
+    "n3": {
+      "speaker": "barnaby",
+      "expression": "proud",
+      "text": "Ha! Give it one season and it'll shine like a storybook postcard. Just tap that center bed to pull the weeds, till the soil, and tuck your seeds in!",
+      "next": "n4"
+    },
+    "n4": {
+      "speaker": "sora",
+      "expression": "happy",
+      "text": "And whenever your baskets overflow, bring your harvest over to my striped stall on the east path. Prices shift every morning!",
+      "choices": [
+        {
+          "label": "I can't wait to plant my first Turnip!",
+          "next": "n5a",
+          "effects": { "hearts": { "mei": 25 }, "seeds": { "turnip": 2 } }
+        },
+        {
+          "label": "Thank you all — I'll make this homestead bloom!",
+          "next": "n5b",
+          "effects": { "hearts": { "barnaby": 25, "sora": 25 }, "coins": 15 }
+        }
+      ]
+    },
+    "n5a": {
+      "speaker": "mei",
+      "expression": "blush",
+      "text": "Oh, that smile is bright as morning dew! Here — I slipped two extra Cream Turnip seeds into your apron pocket.",
+      "next": "n6"
+    },
+    "n5b": {
+      "speaker": "kiki",
+      "expression": "surprised",
+      "text": "Whoa, big meadow energy! Count me in too — I'll forage compost near the pond and keep an eye out for sleepy dry plots.",
+      "next": "n6"
+    },
+    "n6": {
+      "speaker": "kiki",
+      "expression": "happy",
+      "text": "Tap any of us whenever you see a little bubble overhead. Let's make Cloverhollow bloom together!",
+      "effects": { "flag": "intro_done" }
+    }
+  }
+}

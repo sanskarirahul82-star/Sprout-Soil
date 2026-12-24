@@ -1,0 +1,91 @@
+name: Deploy Self-Hosted OTA Update
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - 'src/**'
+      - 'public/**'
+      - 'index.html'
+      - 'vite.config.ts'
+      - 'package.json'
+      - '.github/workflows/ota-update.yml'
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: 'pages'
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy-ota:
+    name: Build & Publish OTA Bundle to GitHub Pages
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Compute OTA version
+        id: meta
+        run: |
+          BASE_VER=$(node -p "require('./package.json').version.split('.').slice(0,2).join('.')")
+          OTA_VER="${BASE_VER}.${{ github.run_number }}"
+          echo "version=${OTA_VER}" >> "$GITHUB_OUTPUT"
+          REPO_OWNER="${{ github.repository_owner }}"
+          REPO_NAME="${{ github.event.repository.name }}"
+          echo "pages_base=https://${REPO_OWNER}.github.io/${REPO_NAME}" >> "$GITHUB_OUTPUT"
+
+      - name: Build web bundle
+        env:
+          VITE_APP_VERSION: ${{ steps.meta.outputs.version }}
+        run: npm run build
+
+      - name: Package dist.zip and generate ota/version.json
+        run: |
+          mkdir -p pages-out/ota
+          # Copy live web preview to root of GitHub Pages as a bonus
+          cp -r dist/* pages-out/
+          # Zip the contents of dist/ (index.html at zip root, required by Capgo)
+          (cd dist && zip -r ../pages-out/ota/dist.zip .)
+          SHA256=$(sha256sum pages-out/ota/dist.zip | awk '{print $1}')
+          TIMESTAMP=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+          cat <<EOF > pages-out/ota/version.json
+          {
+            "version": "${{ steps.meta.outputs.version }}",
+            "url": "${{ steps.meta.outputs.pages_base }}/ota/dist.zip",
+            "sha256": "${SHA256}",
+            "releasedAt": "${TIMESTAMP}",
+            "notes": "Latest Sprout & Soil gameplay, story, and 3D garden update (${{ github.sha }})."
+          }
+          EOF
+          cat pages-out/ota/version.json
+
+      - name: Setup GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: pages-out
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

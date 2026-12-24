@@ -1,0 +1,114 @@
+{
+  "character": "sora",
+  "chapters": [
+    {
+      "chapter": 1,
+      "title": "Spices & Market Whispers",
+      "start": "s1",
+      "nodes": {
+        "s1": {
+          "speaker": "sora",
+          "expression": "happy",
+          "text": "Step right up to the finest striped awning east of the wishing well! Oh — it's just you, starlight.",
+          "next": "s2"
+        },
+        "s2": {
+          "speaker": "sora",
+          "expression": "thoughtful",
+          "text": "Quick tip from a traveling fox: don't sell everything the second you harvest. Watch the golden surge arrows in the Market drawer!",
+          "choices": [
+            {
+              "label": "Smart! I'll keep an eye on trends.",
+              "next": "s3",
+              "effects": { "hearts": { "sora": 50 }, "coins": 25 }
+            },
+            {
+              "label": "What about the Neighbor Bulk Contracts?",
+              "next": "s3b",
+              "effects": { "hearts": { "sora": 55 } }
+            }
+          ]
+        },
+        "s3": {
+          "speaker": "sora",
+          "expression": "proud",
+          "text": "Spoken like a true magnate! And as our friendship grows, I'll happily bump up what my stall pays for every single basket."
+        },
+        "s3b": {
+          "speaker": "sora",
+          "expression": "surprised",
+          "text": "Oh, sharp ears! Bulk Contracts pay a hearty coin bonus AND boost your village reputation. At 3 hearts I'll even unlock Exotic Caravan Orders!",
+          "effects": { "seeds": { "carrot": 2 } }
+        }
+      }
+    },
+    {
+      "chapter": 2,
+      "title": "Tales From Distant Harbors",
+      "start": "s1",
+      "nodes": {
+        "s1": {
+          "speaker": "sora",
+          "expression": "thoughtful",
+          "text": "I've traded tea leaves in seven seaside towns, yet nowhere smells quite as sweet as Cloverhollow right before sunset.",
+          "next": "s2"
+        },
+        "s2": {
+          "speaker": "sora",
+          "expression": "blush",
+          "text": "Honestly, I keep extending my stay here. Guess my favorite commodity turned out to be good company.",
+          "choices": [
+            {
+              "label": "Stay as long as you like, Sora.",
+              "next": "s3",
+              "effects": { "hearts": { "sora": 70 }, "seeds": { "sunflower": 2 }, "coins": 45 }
+            }
+          ]
+        },
+        "s3": {
+          "speaker": "sora",
+          "expression": "happy",
+          "text": "Deal! Seal it with Sunbeam Bloom seeds and a fresh round of warm honey tea."
+        }
+      }
+    },
+    {
+      "chapter": 3,
+      "title": "The Golden Caravan Letter",
+      "start": "s1",
+      "nodes": {
+        "s1": {
+          "speaker": "sora",
+          "expression": "surprised",
+          "text": "You'll never guess what the harbor guild just sent me! They're paying a fortune for Cloverhollow orchard fruit and glowing hybrids.",
+          "next": "s2"
+        },
+        "s2": {
+          "speaker": "sora",
+          "expression": "proud",
+          "text": "I told them I know the very gardener who grows miracles in raised cedar beds. Here's a caravan sample to celebrate!",
+          "effects": { "hearts": { "sora": 85 }, "seeds": { "apple": 1, "peach": 1 }, "coins": 90 }
+        }
+      }
+    },
+    {
+      "chapter": 4,
+      "title": "Partners Under the Awning",
+      "start": "s1",
+      "nodes": {
+        "s1": {
+          "speaker": "sora",
+          "expression": "blush",
+          "text": "When we started, you had five Turnip seeds and a dream. Now look — merchants whisper about our little valley all the way to the coast.",
+          "next": "s2"
+        },
+        "s2": {
+          "speaker": "sora",
+          "expression": "happy",
+          "text": "No matter how many Years you bloom through, save the best harvest story for me at sunset, okay?",
+          "effects": { "hearts": { "sora": 100 }, "coins": 160 }
+        }
+      }
+    }
+  ]
+}
