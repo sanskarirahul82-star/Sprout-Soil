@@ -21,7 +21,7 @@ export const VILLAGERS: Record<VillagerId, VillagerProfile> = {
     nameplateBg: '#eaf7ec',
     borderColor: '#69ad7c',
     favoriteCrops: ['lavender', 'moonberry', 'sunblossom', 'carrot'],
-    bio: 'Gentle herbalist researching the Ancient Heart-Tree’s fading magic and cataloging every bloom in Cloverhollow Valley.',
+    bio: 'Gentle, easily flustered herbalist keeping watch over the fading Ancient Heart-Tree — and quietly falling for the newcomer reviving Cloverhollow’s soil.',
     perkSummary: (h) =>
       `-${Math.min(35, Math.round(h * 3.5))}% seed cost · +${Math.round(h * 3)}% hybrid pollination`,
   },

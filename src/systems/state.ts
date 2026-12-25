@@ -93,8 +93,8 @@ export function createInitialState(): GameState {
       {
         id: 'welcome_letter',
         from: 'mei',
-        subject: 'Welcome to Cloverhollow!',
-        body: 'Welcome to your little meadow cottage! Clear the weeds in the raised bed, till the warm soil, and tuck those Turnip seeds inside. Drop by whenever you want to chat about hybrids!',
+        subject: 'Sorry About Dropping My Notes!',
+        body: 'Welcome to Cloverhollow, Rowan! I left two Radish seeds and a scoop of compost to help revive the overgrown homestead bed. Clear the weeds, plant your first seeds, then walk north toward the Heart-Tree Pond whenever you want some company!',
         dayStamp: 'Year 1 · Spring 1',
         read: false,
         reward: { seeds: { radish: 2 }, compost: 1 },

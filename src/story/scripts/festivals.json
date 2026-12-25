@@ -1,39 +1,71 @@
 {
   "spring": {
     "id": "festival_spring",
-    "title": "Blossom Tea Morning",
+    "title": "Blossom Tea Festival",
     "start": "f1",
     "nodes": {
       "f1": {
         "speaker": "mei",
-        "expression": "happy",
-        "text": "Happy Spring! The apple and peach boughs are blushing pink, and everyone brought warm teacups down to the meadow.",
+        "expression": "warm",
+        "text": "Happy Spring, Rowan! The apple and peach boughs are blushing pink, and I saved us two spots under the blossom tree with warm honey-petal tea.",
         "next": "f2"
       },
       "f2": {
+        "speaker": "mei",
+        "expression": "blush",
+        "text": "Wait — there's a pink petal caught right behind your ear! *reaches up gently* There... every Spring feels like our very first morning at the homestead all over again.",
+        "choices": [
+          {
+            "label": "Sip tea beside Mei and watch the petals drift",
+            "next": "f3",
+            "effects": { "seeds": { "strawberry": 2, "lavender": 1 }, "coins": 40, "hearts": { "mei": 35, "kiki": 20 } }
+          },
+          {
+            "label": "Tuck a fresh blossom behind Mei's leaf hairpin",
+            "next": "f3b",
+            "effects": { "seeds": { "strawberry": 2, "lavender": 1 }, "coins": 40, "hearts": { "mei": 45, "kiki": 20 } }
+          }
+        ]
+      },
+      "f3": {
         "speaker": "kiki",
-        "expression": "surprised",
-        "text": "I baked petal scones! Here — take a festive pouch of seeds to kick off the new season!",
-        "effects": { "seeds": { "strawberry": 2, "lavender": 1 }, "coins": 40, "hearts": { "mei": 20, "kiki": 20 } }
+        "expression": "happy",
+        "text": "Aww, you two are sweeter than my petal scones! Here — take a festive seed pouch to kick off the new season!"
+      },
+      "f3b": {
+        "speaker": "mei",
+        "expression": "shy",
+        "text": "Oh, Rowan...! My face matches the peach blossoms! Here — Kiki packed us a festive pouch of seeds for our spring beds."
       }
     }
   },
   "summer": {
     "id": "festival_summer",
-    "title": "Solstice Lantern Glow",
+    "title": "Solstice Lantern Evening",
     "start": "f1",
     "nodes": {
       "f1": {
         "speaker": "sora",
         "expression": "happy",
-        "text": "Summer's arrived in Cloverhollow! Wait until dusk — golden pollen gives way to dozens of glowing fireflies.",
+        "text": "Summer's arrived in Cloverhollow! Wait until dusk — golden pollen gives way to dozens of glowing fireflies above the Heart-Tree Pond.",
         "next": "f2"
       },
       "f2": {
+        "speaker": "mei",
+        "expression": "warm",
+        "text": "I folded two paper lanterns to float across the pond tonight, Rowan. Let's make our wishes together before the breeze carries them toward the stars.",
+        "choices": [
+          {
+            "label": "Wish for endless summer nights side by side",
+            "next": "f3",
+            "effects": { "seeds": { "sunflower": 2, "corn": 2 }, "coins": 55, "hearts": { "mei": 40, "sora": 20, "barnaby": 20 } }
+          }
+        ]
+      },
+      "f3": {
         "speaker": "barnaby",
         "expression": "proud",
-        "text": "Long sunny days mean rapid berries, corn, and tomatoes. Go make those raised beds sing!",
-        "effects": { "seeds": { "sunflower": 2, "corn": 2 }, "coins": 55, "hearts": { "sora": 20, "barnaby": 20 } }
+        "text": "Ha! Long sunny days mean rapid berries, corn, and tomatoes — and happy hearts across the valley. Go make those raised beds sing!"
       }
     }
   },
@@ -50,9 +82,20 @@
       },
       "f2": {
         "speaker": "mei",
+        "expression": "shy",
+        "text": "It's getting chilly by the pond... I knit a matching clover-green scarf. Um, would you share one end of it with me while we watch the Harvest Moon rise?",
+        "choices": [
+          {
+            "label": "Wrap the scarf gently around both of us",
+            "next": "f3",
+            "effects": { "seeds": { "pumpkin": 2, "carrot": 2 }, "compost": 2, "hearts": { "barnaby": 20, "mei": 45 } }
+          }
+        ]
+      },
+      "f3": {
+        "speaker": "mei",
         "expression": "blush",
-        "text": "Try tucking Sweet Corn beside a Pumpkin this season — you might catch the shimmer of Amber Squash.",
-        "effects": { "seeds": { "pumpkin": 2, "carrot": 2 }, "compost": 2, "hearts": { "barnaby": 20, "mei": 20 } }
+        "text": "Warm as apple cider... Try tucking Sweet Corn beside a Pumpkin this season — you might catch the shimmer of Amber Squash!"
       }
     }
   },
@@ -68,10 +111,16 @@
         "next": "f2"
       },
       "f2": {
+        "speaker": "mei",
+        "expression": "warm",
+        "text": "Snow makes the valley hush so softly you can almost hear the embers crackle. Come warm your hands by my cocoa mug tonight, Rowan.",
+        "next": "f3"
+      },
+      "f3": {
         "speaker": "sora",
-        "expression": "proud",
+        "expression": "warm",
         "text": "Winter crops fetch higher prices at my stall in Oakhaven Market Square too. Here's a hot-cocoa stipend to keep those spirits bright!",
-        "effects": { "coins": 90, "compost": 2, "hearts": { "kiki": 20, "sora": 20 } }
+        "effects": { "coins": 90, "compost": 2, "hearts": { "kiki": 20, "sora": 20, "mei": 35 } }
       }
     }
   },
@@ -87,21 +136,27 @@
         "next": "p2"
       },
       "p2": {
-        "speaker": "barnaby",
-        "expression": "proud",
-        "text": "Carved the new Year right above the porch door! Every heirloom seed permanently speeds growth and raises every sale price.",
+        "speaker": "mei",
+        "expression": "warm",
+        "text": "I pressed another petal beside our names in the journal. No matter how many Years turn over our garden, walking into each new Spring with you is my favorite miracle.",
         "next": "p3"
       },
       "p3": {
-        "speaker": "sora",
-        "expression": "happy",
-        "text": "Even rarer heirloom blooms unlock in higher Years — Starlight Turnips, Golden Roses, and endless valley stories!",
+        "speaker": "barnaby",
+        "expression": "proud",
+        "text": "Carved the new Year right above the porch door! Every heirloom seed permanently speeds growth and raises every sale price.",
         "next": "p4"
       },
       "p4": {
+        "speaker": "sora",
+        "expression": "happy",
+        "text": "Even rarer heirloom blooms unlock in higher Years — Starlight Turnips, Golden Roses, and endless valley stories!",
+        "next": "p5"
+      },
+      "p5": {
         "speaker": "kiki",
         "expression": "blush",
-        "text": "Let's grow our prettiest garden yet! Welcome to a brand-new chapter of Sprout & Soil!"
+        "text": "Let's grow our prettiest garden yet! Welcome to a brand-new chapter of Rowan & Mei's Sprout & Soil!"
       }
     }
   }

@@ -67,8 +67,8 @@
       "nodes": {
         "k1": {
           "speaker": "kiki",
-          "expression": "thoughtful",
-          "text": "Did you know fireflies only gather around gardens where people laugh out loud? Yours and the Heart-Tree Pond have the biggest cloud I've ever seen!",
+          "expression": "warm",
+          "text": "Did you know fireflies only gather around gardens where people laugh out loud? Yours and the Heart-Tree Pond have the biggest cloud I've ever seen — especially when you and Mei sit together!",
           "next": "k2"
         },
         "k2": {

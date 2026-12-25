@@ -1,59 +1,65 @@
 {
   "id": "intro",
-  "title": "A Quiet Meadow Morning",
+  "title": "Ch 1 · A Tangled First Hello",
   "start": "n1",
   "nodes": {
     "n1": {
       "speaker": "mei",
-      "expression": "happy",
-      "text": "Good morning, Rowan! Welcome to Cloverhollow Valley. Doesn't the air smell like warm cedar, wild clover, and morning mist?",
+      "expression": "surprised",
+      "text": "Oh! Wait — watch your boots on that stray bramble! Oh dear, I dropped half my field notes in the clover... Um, h-hello! I'm Mei, the valley botanist.",
       "next": "n2"
     },
     "n2": {
       "speaker": "mei",
-      "expression": "thoughtful",
-      "text": "Your homestead garden beds sit right ahead — just one weed-tangled plot to start, a rusty watering can, and a pouch of Turnip seeds. Up the north path, the Ancient Heart-Tree & Pond await... its gentle magic has been fading quietly.",
+      "expression": "shy",
+      "text": "I heard someone was finally moving into the old overgrown homestead, Rowan, so I rushed over with Turnip seeds and... clearly tripped over my own watering can.",
       "next": "n3"
     },
     "n3": {
-      "speaker": "barnaby",
-      "expression": "proud",
-      "text": "Ha! Walk up to that center bed and press Interact to clear the weeds, till the soil, and plant! Whenever you want new beds, sprinklers, or tools, follow the west path to my Timber Workshop.",
-      "next": "n4"
-    },
-    "n4": {
-      "speaker": "sora",
-      "expression": "happy",
-      "text": "And stroll down the east path to Oakhaven Market Square! Step right up to my striped Seed & Produce Stall to stock up or sell your harvest — prices shift every morning!",
+      "speaker": "mei",
+      "expression": "warm",
+      "text": "The soil here has been asleep a long time, and up north by the pond the Ancient Heart-Tree's glow is growing faint. Would you let me help you wake the garden back up?",
       "choices": [
         {
-          "label": "I can't wait to explore and plant my first Turnip!",
-          "next": "n5a",
-          "effects": { "hearts": { "mei": 25 }, "seeds": { "turnip": 2 } }
+          "label": "I'd love your help, Mei. Let's revive it together.",
+          "next": "n4a",
+          "effects": { "hearts": { "mei": 35 }, "seeds": { "turnip": 2 } }
         },
         {
-          "label": "I'll tend the valley and wake the Heart-Tree!",
-          "next": "n5b",
-          "effects": { "hearts": { "barnaby": 25, "sora": 25 }, "coins": 15 }
+          "label": "Glad you tripped by — here, let me grab your notes.",
+          "next": "n4b",
+          "effects": { "hearts": { "mei": 45 }, "compost": 1 }
         }
       ]
     },
-    "n5a": {
+    "n4a": {
       "speaker": "mei",
       "expression": "blush",
-      "text": "Oh, that smile is bright as morning dew! Here — I slipped two extra Cream Turnip seeds into your backpack. Come visit me north by the Heart-Tree Pond anytime!",
-      "next": "n6"
+      "text": "R-really? Oh, that just made my whole morning brighter. Here — I tucked two extra Cream Turnip seeds in your satchel!",
+      "next": "n5"
     },
-    "n5b": {
-      "speaker": "kiki",
-      "expression": "surprised",
-      "text": "Whoa, big meadow energy! Count me in too — you'll catch me along the mossy trail to the Heart-Tree Pond foraging compost and watching for sleepy dry plots.",
+    "n4b": {
+      "speaker": "mei",
+      "expression": "blush",
+      "text": "Ah! Thank you... your hands are already warm from the cedar fence post. Here, take a scoop of my leaf-mold compost for good luck.",
+      "next": "n5"
+    },
+    "n5": {
+      "speaker": "barnaby",
+      "expression": "happy",
+      "text": "Ha! Looks like you two are already getting along. Walk up to that weed-choked center bed to clear, till, and plant! My Timber Workshop sits west whenever you need more beds.",
       "next": "n6"
     },
     "n6": {
-      "speaker": "kiki",
+      "speaker": "sora",
+      "expression": "warm",
+      "text": "And east is Oakhaven Market Square! Sell your harvests at my striped stall — and drop by for honey tea when you two need a break from the dirt.",
+      "next": "n7"
+    },
+    "n7": {
+      "speaker": "mei",
       "expression": "happy",
-      "text": "Walk around using your thumbstick or WASD, and press Interact whenever a signpost, bed, stall, or friend lights up! Let's make Cloverhollow Valley bloom again, Rowan!",
+      "text": "Objective: Clear the center garden bed and plant your Turnip seeds, then walk north toward the Heart-Tree Pond to find me whenever you're ready for our first real chat!",
       "effects": { "flag": "intro_done" }
     }
   }
