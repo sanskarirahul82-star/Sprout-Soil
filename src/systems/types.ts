@@ -2,7 +2,8 @@ export type SeasonId = 'spring' | 'summer' | 'autumn' | 'winter';
 export type TimePhase = 'morning' | 'golden' | 'sunset' | 'night';
 export type WeatherType = 'clear' | 'rain';
 export type VillagerId = 'mei' | 'barnaby' | 'sora' | 'kiki';
-export type Expression = 'happy' | 'blush' | 'surprised' | 'thoughtful' | 'proud';
+export type VoiceCharacterId = VillagerId | 'rowan';
+export type Expression = 'happy' | 'blush' | 'shy' | 'surprised' | 'warm' | 'thoughtful' | 'proud';
 export type ToolId = 'smart' | 'water' | 'plant' | 'compost' | 'harvest';
 export type BedState = 'locked' | 'overgrown' | 'untilled' | 'tilled' | 'growing' | 'ready';
 export type ZoneId = 'homestead' | 'market' | 'workshop' | 'heart_tree';
@@ -93,7 +94,7 @@ export interface VillagerState {
   id: VillagerId;
   xp: number; // 100 xp per heart, capped at 1000 (10 hearts)
   hearts: number; // 1..10 derived
-  chapter: number; // completed main chapters 0..4
+  chapter: number; // completed main chapters (Mei: 0..6, others: 0..4)
   talkedToday: boolean;
   giftedToday: boolean;
   lastVisitDay: number;

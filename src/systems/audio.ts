@@ -1,4 +1,4 @@
-import type { TimePhase, VillagerId, WeatherType } from './types';
+import type { TimePhase, VoiceCharacterId, WeatherType } from './types';
 
 // Pentatonic cozy scales tuned per time of day
 const SCALES: Record<TimePhase, number[]> = {
@@ -8,16 +8,219 @@ const SCALES: Record<TimePhase, number[]> = {
   night: [196.0, 220.0, 261.63, 293.66, 329.63, 392.0],
 };
 
-const VOICE_PITCH: Record<VillagerId, number> = {
-  mei: 640,
-  barnaby: 290,
-  sora: 520,
-  kiki: 740,
+interface VoiceProfile {
+  baseFreq: number;
+  range: number;
+  wave: OscillatorType;
+  harmonicRatio?: number;
+  harmonicWave?: OscillatorType;
+  harmonicGain?: number;
+  filterFreq: number;
+  filterQ: number;
+  duration: number;
+  volume: number;
+  pitchBend: number; // multiplier applied toward end of syllable
+  melodicSteps?: number[]; // gentle musical contour multipliers
+}
+
+/**
+ * Distinct, warm Animal Crossing-style gibberish voice profiles for each character.
+ * Every voice passes through a gentle lowpass filter so blips sound rounded and cozy
+ * on both desktop and Android WebView speakers.
+ */
+const VOICE_PROFILES: Record<VoiceCharacterId, VoiceProfile> = {
+  // Warm, gentle, melodic flute-like tone for Mei
+  mei: {
+    baseFreq: 523.25, // C5
+    range: 70,
+    wave: 'sine',
+    harmonicRatio: 2.0,
+    harmonicWave: 'triangle',
+    harmonicGain: 0.22,
+    filterFreq: 1950,
+    filterQ: 0.85,
+    duration: 0.074,
+    volume: 0.058,
+    pitchBend: 1.045,
+    melodicSteps: [1.0, 1.122, 1.26, 1.122, 1.335, 1.26, 1.498, 1.26],
+  },
+  // Steady, earthy, gentle baritone-tenor for Rowan
+  rowan: {
+    baseFreq: 246.94, // B3
+    range: 48,
+    wave: 'triangle',
+    harmonicRatio: 1.5,
+    harmonicWave: 'sine',
+    harmonicGain: 0.16,
+    filterFreq: 980,
+    filterQ: 0.9,
+    duration: 0.068,
+    volume: 0.06,
+    pitchBend: 1.02,
+    melodicSteps: [1.0, 1.06, 1.122, 0.944, 1.0],
+  },
+  // Clever, breezy, lilting merchant tone for Sora
+  sora: {
+    baseFreq: 440.0, // A4
+    range: 86,
+    wave: 'triangle',
+    harmonicRatio: 2.0,
+    harmonicWave: 'sine',
+    harmonicGain: 0.14,
+    filterFreq: 1750,
+    filterQ: 1.0,
+    duration: 0.058,
+    volume: 0.052,
+    pitchBend: 0.96,
+    melodicSteps: [1.0, 1.189, 1.06, 1.26, 0.944],
+  },
+  // Deep, jolly, warm carpenter hum for Barnaby
+  barnaby: {
+    baseFreq: 164.81, // E3
+    range: 38,
+    wave: 'sawtooth',
+    harmonicRatio: 2.0,
+    harmonicWave: 'sine',
+    harmonicGain: 0.28,
+    filterFreq: 540,
+    filterQ: 0.75,
+    duration: 0.082,
+    volume: 0.048,
+    pitchBend: 1.03,
+    melodicSteps: [0.944, 1.0, 1.06, 1.0, 0.891],
+  },
+  // Bouncy, bright, playful forest-sprite chirp for Kiki
+  kiki: {
+    baseFreq: 659.25, // E5
+    range: 110,
+    wave: 'sine',
+    harmonicRatio: 1.5,
+    harmonicWave: 'sine',
+    harmonicGain: 0.18,
+    filterFreq: 2650,
+    filterQ: 1.05,
+    duration: 0.05,
+    volume: 0.048,
+    pitchBend: 1.09,
+    melodicSteps: [1.0, 1.189, 1.335, 1.122, 1.498, 1.26],
+  },
 };
+
+const MIN_BLIP_INTERVAL_MS = 42;
+const UNLOCK_EVENTS: Array<keyof WindowEventMap> = [
+  'pointerdown',
+  'touchstart',
+  'mousedown',
+  'click',
+  'keydown',
+];
+
+export interface VoiceBlipEventDetail {
+  characterId?: string;
+  speaker?: string;
+  char?: string;
+}
+
+let activeAudioManager: AudioManager | null = null;
+let globalListenersAttached = false;
+let voiceEventAttached = false;
+let unlockListenersActive = false;
+
+function normalizeCharacterId(raw?: string): VoiceCharacterId {
+  const key = (raw ?? 'mei').toLowerCase().trim();
+  if (key in VOICE_PROFILES) {
+    return key as VoiceCharacterId;
+  }
+  return 'mei';
+}
+
+function vowelMultiplier(ch?: string): number {
+  if (!ch) return 1.0;
+  const lower = ch.toLowerCase();
+  switch (lower) {
+    case 'a':
+      return 1.02;
+    case 'e':
+      return 1.09;
+    case 'i':
+      return 1.16;
+    case 'o':
+      return 0.96;
+    case 'u':
+      return 0.9;
+    case '?':
+      return 1.2;
+    default: {
+      // Gentle deterministic tilt from character code so gibberish sounds like syllables
+      const code = lower.charCodeAt(0);
+      return 0.94 + ((code * 17) % 13) * 0.012;
+    }
+  }
+}
+
+function isVowelChar(ch?: string): boolean {
+  return Boolean(ch && /[aeiouy]/i.test(ch));
+}
+
+function getOrCreateAudioManager(): AudioManager {
+  if (!activeAudioManager) {
+    activeAudioManager = new AudioManager();
+  }
+  return activeAudioManager;
+}
+
+function attachGlobalVoiceAndUnlockListeners(): void {
+  if (typeof window === 'undefined') return;
+
+  if (!voiceEventAttached) {
+    voiceEventAttached = true;
+    window.addEventListener('sprout:voice-blip', (evt: Event) => {
+      const detail = (evt as CustomEvent<VoiceBlipEventDetail>).detail;
+      const charId = detail?.characterId ?? detail?.speaker ?? 'mei';
+      getOrCreateAudioManager().playVoiceBlip(charId, detail?.char);
+    });
+  }
+
+  if (!globalListenersAttached) {
+    globalListenersAttached = true;
+
+    const handleFirstGesture = (): void => {
+      const mgr = getOrCreateAudioManager();
+      mgr.unlock();
+      if (mgr.isContextRunning() && unlockListenersActive) {
+        unlockListenersActive = false;
+        for (const evtName of UNLOCK_EVENTS) {
+          window.removeEventListener(evtName, handleFirstGesture, true);
+        }
+      }
+    };
+
+    unlockListenersActive = true;
+    for (const evtName of UNLOCK_EVENTS) {
+      window.addEventListener(evtName, handleFirstGesture, { capture: true, passive: true });
+    }
+
+    // Android WebView often suspends AudioContext when backgrounded; re-resume on return
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && activeAudioManager) {
+        activeAudioManager.resumeIfNeeded();
+      }
+    });
+  }
+}
+
+/**
+ * Direct helper to play a single Animal Crossing-style gibberish voice blip
+ * for a character ('rowan', 'mei', 'sora', 'barnaby', or 'kiki').
+ */
+export function playVoiceBlip(characterId: VoiceCharacterId | string, char?: string): void {
+  getOrCreateAudioManager().playVoiceBlip(characterId, char);
+}
 
 /**
  * Procedural Web Audio synthesizer for cozy kalimba BGM, rain ambience,
- * and tactile gardening + dialogue SFX. Zero external audio files needed!
+ * and tactile gardening + Animal Crossing-style dialogue voice SFX.
+ * Zero external audio files needed!
  */
 export class AudioManager {
   private ctx: AudioContext | null = null;
@@ -30,20 +233,67 @@ export class AudioManager {
   private noteIdx = 0;
   private currentPhase: TimePhase = 'morning';
   private isRaining = false;
+  private unlockedBufferPlayed = false;
+  private voiceStepCounter: Record<VoiceCharacterId, number> = {
+    mei: 0,
+    rowan: 0,
+    sora: 0,
+    barnaby: 0,
+    kiki: 0,
+  };
+  private lastBlipMs = 0;
+
+  constructor() {
+    activeAudioManager = this;
+    attachGlobalVoiceAndUnlockListeners();
+  }
+
+  public isContextRunning(): boolean {
+    return this.ctx !== null && this.ctx.state === 'running';
+  }
+
+  public resumeIfNeeded(): void {
+    if (!this.ctx) return;
+    if (this.ctx.state === 'suspended' || (this.ctx.state as string) === 'interrupted') {
+      void this.ctx.resume().catch(() => undefined);
+    }
+  }
 
   public unlock(): void {
+    if (typeof window === 'undefined') return;
     if (!this.ctx) {
-      const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const AC =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (!AC) return;
-      this.ctx = new AC();
+      try {
+        this.ctx = new AC();
+      } catch {
+        return;
+      }
       this.masterGain = this.ctx.createGain();
       this.masterGain.gain.value = 0.65;
       this.masterGain.connect(this.ctx.destination);
       this.initNoiseBuffer();
       this.initRainNoise();
     }
-    if (this.ctx.state === 'suspended') {
-      void this.ctx.resume();
+
+    if (this.ctx.state === 'suspended' || (this.ctx.state as string) === 'interrupted') {
+      void this.ctx.resume().catch(() => undefined);
+    }
+
+    // Play a 1-sample silent buffer on first user gesture so Android WebView / iOS reliably unlocks audio
+    if (!this.unlockedBufferPlayed && this.ctx) {
+      try {
+        const silent = this.ctx.createBuffer(1, 1, 22050);
+        const src = this.ctx.createBufferSource();
+        src.buffer = silent;
+        src.connect(this.ctx.destination);
+        src.start(0);
+        this.unlockedBufferPlayed = true;
+      } catch {
+        // Ignore if context is still initializing
+      }
     }
   }
 
@@ -107,7 +357,10 @@ export class AudioManager {
     this.bgmTimer -= dt;
     if (this.bgmTimer <= 0) {
       this.playCozyNote();
-      this.bgmTimer = this.currentPhase === 'night' ? 1.45 + Math.random() * 0.9 : 0.95 + Math.random() * 0.8;
+      this.bgmTimer =
+        this.currentPhase === 'night'
+          ? 1.45 + Math.random() * 0.9
+          : 0.95 + Math.random() * 0.8;
     }
   }
 
@@ -115,7 +368,8 @@ export class AudioManager {
     if (!this.ctx || !this.masterGain) return;
     const scale = SCALES[this.currentPhase];
     const pattern = [0, 2, 4, 2, 3, 5, 4, 1];
-    const baseFreq = scale[(pattern[this.noteIdx % pattern.length] + Math.floor(Math.random() * 2)) % scale.length];
+    const baseFreq =
+      scale[(pattern[this.noteIdx % pattern.length] + Math.floor(Math.random() * 2)) % scale.length];
     this.noteIdx++;
 
     const t = this.ctx.currentTime;
@@ -149,7 +403,14 @@ export class AudioManager {
     }
   }
 
-  private tone(freq: number, dur: number, type: OscillatorType, vol = 0.12, slideTo?: number, delay = 0): void {
+  private tone(
+    freq: number,
+    dur: number,
+    type: OscillatorType,
+    vol = 0.12,
+    slideTo?: number,
+    delay = 0
+  ): void {
     if (!this.sfxEnabled || !this.ctx || !this.masterGain || this.ctx.state !== 'running') return;
     const t = this.ctx.currentTime + delay;
     const osc = this.ctx.createOscillator();
@@ -211,10 +472,78 @@ export class AudioManager {
     });
   }
 
-  public playVoiceBlip(speaker?: VillagerId): void {
-    const base = speaker ? VOICE_PITCH[speaker] : 460;
-    const jitter = (Math.random() - 0.5) * 65;
-    this.tone(base + jitter, 0.045, 'sine', 0.042);
+  /**
+   * Plays a pleasant, character-distinct Animal Crossing-style gibberish blip.
+   * Safe against double-triggers when both direct callback and `sprout:voice-blip` fire.
+   */
+  public playVoiceBlip(speaker?: VoiceCharacterId | string, char?: string): void {
+    if (!this.sfxEnabled) return;
+    // Skip silent whitespace & soft punctuation marks
+    if (char && /[\s.,;:—–\-'"()[\]]/.test(char)) return;
+
+    const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (nowMs - this.lastBlipMs < MIN_BLIP_INTERVAL_MS) return;
+
+    if (!this.ctx) {
+      this.unlock();
+    } else if (this.ctx.state !== 'running') {
+      this.resumeIfNeeded();
+    }
+
+    if (!this.ctx || !this.masterGain || this.ctx.state !== 'running') return;
+    this.lastBlipMs = nowMs;
+
+    const id = normalizeCharacterId(speaker);
+    const profile = VOICE_PROFILES[id];
+    const step = this.voiceStepCounter[id]++;
+    const steps = profile.melodicSteps;
+    const melodicMul = steps && steps.length > 0 ? steps[step % steps.length] : 1.0;
+    const vowelMul = vowelMultiplier(char);
+    const jitter = (Math.random() - 0.5) * profile.range;
+
+    const freq = Math.max(95, profile.baseFreq * melodicMul * vowelMul + jitter);
+    const dur = profile.duration * (isVowelChar(char) ? 1.12 : 0.92);
+    const bend = char === '?' ? Math.max(1.14, profile.pitchBend) : profile.pitchBend;
+    const t = this.ctx.currentTime;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(profile.filterFreq * (isVowelChar(char) ? 1.08 : 0.95), t);
+    filter.Q.value = profile.filterQ;
+
+    const env = this.ctx.createGain();
+    env.gain.setValueAtTime(0.0001, t);
+    env.gain.linearRampToValueAtTime(profile.volume, t + 0.009);
+    env.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+
+    const osc = this.ctx.createOscillator();
+    osc.type = profile.wave;
+    osc.frequency.setValueAtTime(freq, t);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(85, freq * bend), t + dur);
+
+    osc.connect(filter);
+    filter.connect(env);
+    env.connect(this.masterGain);
+
+    osc.start(t);
+    osc.stop(t + dur + 0.02);
+
+    // Subtle harmonic overtone for warm, lyrical voice color (especially Mei)
+    if (profile.harmonicRatio && profile.harmonicGain) {
+      const over = this.ctx.createOscillator();
+      over.type = profile.harmonicWave ?? 'sine';
+      over.frequency.setValueAtTime(freq * profile.harmonicRatio, t);
+      over.frequency.exponentialRampToValueAtTime(
+        Math.max(120, freq * profile.harmonicRatio * bend),
+        t + dur
+      );
+      const og = this.ctx.createGain();
+      og.gain.setValueAtTime(profile.harmonicGain, t);
+      over.connect(og);
+      og.connect(filter);
+      over.start(t);
+      over.stop(t + dur + 0.02);
+    }
   }
 
   public playClick(): void {
@@ -290,3 +619,6 @@ export class AudioManager {
     });
   }
 }
+
+// Register global gesture unlock & sprout:voice-blip listener immediately on module load
+attachGlobalVoiceAndUnlockListeners();

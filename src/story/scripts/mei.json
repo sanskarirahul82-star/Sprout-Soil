@@ -3,133 +3,363 @@
   "chapters": [
     {
       "chapter": 1,
-      "title": "Secret of Neighboring Roots",
-      "start": "m1",
+      "title": "Ch 1 · Reviving the Overgrown Soil",
+      "start": "c1_1",
       "nodes": {
-        "m1": {
+        "c1_1": {
           "speaker": "mei",
-          "expression": "happy",
-          "text": "Oh, Rowan! Look at your hands — already dusted with rich brown soil. Even from here beside the Ancient Heart-Tree, I swear its lantern glow flickered warmer when you walked in.",
-          "next": "m2"
+          "expression": "surprised",
+          "text": "Oh! Rowan — you actually walked all the way over! Sorry, my glasses fogged up from the pond mist and I almost stepped straight into my own seedling tray.",
+          "next": "c1_2"
         },
-        "m2": {
+        "c1_2": {
           "speaker": "mei",
-          "expression": "thoughtful",
-          "text": "Can I share what I've learned researching the valley's fading magic? Plants love to whisper to their neighbors across wooden rails — and the Heart-Tree listens.",
+          "expression": "shy",
+          "text": "I packed a spare pair of pruning shears and some compost for the overgrown homestead. I... wasn't sure if a stranger would want a nervous botanist hovering around their dirt.",
           "choices": [
             {
-              "label": "Like hybrid cross-pollination?",
-              "next": "m3a",
-              "effects": { "hearts": { "mei": 45 } }
+              "label": "Stay as long as you want. The garden feels better with you here.",
+              "next": "c1_3a",
+              "effects": { "hearts": { "mei": 55 }, "compost": 1 }
             },
             {
-              "label": "Do they sing when it rains too?",
-              "next": "m3b",
-              "effects": { "hearts": { "mei": 40 }, "compost": 1 }
+              "label": "Show me your soil tricks, Mei!",
+              "next": "c1_3b",
+              "effects": { "hearts": { "mei": 45 }, "seeds": { "strawberry": 2, "blueberry": 2 } }
             }
           ]
         },
-        "m3a": {
-          "speaker": "mei",
-          "expression": "surprised",
-          "text": "Yes! Try planting Meadow Berry right next to Cobalt Berry. When golden bees hum between them, you might discover a glowing Moonberry — its pollen wakes the Heart-Tree's roots!",
-          "next": "m4"
-        },
-        "m3b": {
+        "c1_3a": {
           "speaker": "mei",
           "expression": "blush",
-          "text": "Heehee, I like to think they hum! Here's some glowing leaf-mold compost — and try planting Sunbeam Bloom beside Calm Lavender someday.",
-          "next": "m4"
+          "text": "Y-you shouldn't say things like that so casually! Look, my notebook's crooked now... Thank you, Rowan. Truly. Here — take my Berry seeds so we can test neighbor beds together.",
+          "next": "c1_4",
+          "effects": { "seeds": { "strawberry": 2, "blueberry": 2 } }
         },
-        "m4": {
+        "c1_3b": {
           "speaker": "mei",
-          "expression": "proud",
-          "text": "I'll ask Sora in Oakhaven Market Square to pass along a neighbor discount on my rare seed packets too. Take these Berry seeds to experiment!",
-          "effects": { "seeds": { "strawberry": 2, "blueberry": 2 }, "hearts": { "mei": 30 } }
+          "expression": "happy",
+          "text": "Oh! You really want to learn? Well — good soil loves patience, soft water, and neighbors planted close enough to trade pollen! Take these Berry seeds to try.",
+          "next": "c1_4"
+        },
+        "c1_4": {
+          "speaker": "mei",
+          "expression": "warm",
+          "text": "When we both finish our morning chores, would you... walk east with me to Oakhaven Market Square? Sora brews honey-ginger tea that warms your hands right up.",
+          "next": "c1_5"
+        },
+        "c1_5": {
+          "speaker": "mei",
+          "expression": "happy",
+          "text": "Next Objective: Tend your homestead beds, raise Mei to ♥2 with chats or favorite gifts, then walk east toward Oakhaven Market Square and speak with Mei for Chapter 2!",
+          "effects": { "flag": "romance_ch1_done", "hearts": { "mei": 25 } }
         }
       }
     },
     {
       "chapter": 2,
-      "title": "Pressed Petals in the Margin",
-      "start": "m1",
+      "title": "Ch 2 · Tea at Oakhaven Market",
+      "start": "c2_1",
       "nodes": {
-        "m1": {
+        "c2_1": {
           "speaker": "mei",
-          "expression": "thoughtful",
-          "text": "I brought my old field journal out to the Heart-Tree Pond... I've been pressing petals from every season since I was tiny, sketching the slow dimming of the shrine's light.",
-          "next": "m2"
+          "expression": "happy",
+          "text": "The stone path east to Oakhaven Market Square always feels shorter when we walk it together, Rowan! Look how the morning light catches Sora's striped awning.",
+          "next": "c2_2"
         },
-        "m2": {
+        "c2_2": {
+          "speaker": "sora",
+          "expression": "warm",
+          "text": "Well, well! Two mugs of honey-ginger tea, steeping fresh — and I slipped a single sweet chamomile sprig onto Mei's saucer. Don't mind me, I'll just be polishing jars way over here.",
+          "next": "c2_3"
+        },
+        "c2_3": {
           "speaker": "mei",
           "expression": "blush",
-          "text": "Lately, though, half the pages are full of notes about *your* garden, Rowan. You make even plain Turnips shimmer like the old legends describe.",
+          "text": "S-Sora! Please don't tease... *sips tea too fast* Ow — warm! Goodness, I'm completely hopeless around you today, Rowan.",
           "choices": [
             {
-              "label": "Let's fill the Almanac and wake the tree!",
-              "next": "m3",
-              "effects": { "hearts": { "mei": 60 }, "seeds": { "lavender": 2, "sunflower": 2 } }
+              "label": "Slide my napkin over and laugh gently with her",
+              "next": "c2_4a",
+              "effects": { "hearts": { "mei": 65 }, "coins": 30 }
             },
             {
-              "label": "You're the real magic in this clearing.",
-              "next": "m3",
-              "effects": { "hearts": { "mei": 75 }, "seeds": { "lavender": 2 } }
+              "label": "Tell Mei she's cute when she's flustered",
+              "next": "c2_4b",
+              "effects": { "hearts": { "mei": 80 }, "seeds": { "lavender": 2, "sunflower": 2 } }
             }
           ]
         },
-        "m3": {
+        "c2_4a": {
+          "speaker": "mei",
+          "expression": "shy",
+          "text": "Oh... thank you. My heart's still thumping faster than the bees. Sharing a quiet teacup with you feels like hitting pause on the whole busy valley.",
+          "next": "c2_5",
+          "effects": { "seeds": { "lavender": 2, "sunflower": 2 } }
+        },
+        "c2_4b": {
+          "speaker": "mei",
+          "expression": "surprised",
+          "text": "C-cute?! Rowan, my ears are turning the color of Strawberries! Oh no, now Sora's grinning even wider...",
+          "next": "c2_5"
+        },
+        "c2_5": {
+          "speaker": "mei",
+          "expression": "warm",
+          "text": "Take these Calm Lavender and Sunbeam Bloom seeds from our market walk. Wait — smell that cool breeze rolling down from the north? Rain clouds are gathering above the Heart-Tree.",
+          "next": "c2_6"
+        },
+        "c2_6": {
           "speaker": "mei",
           "expression": "happy",
-          "text": "Promise? Here — Sunbeam Bloom and Calm Lavender seeds. Put them side by side and watch for Sunblossom sparks!"
+          "text": "Next Objective: Reach ♥3 with Mei, then walk north to the Ancient Heart-Tree & Pond for Chapter 3 before the rainstorm catches us!",
+          "effects": { "flag": "romance_ch2_done", "hearts": { "mei": 20 } }
         }
       }
     },
     {
       "chapter": 3,
-      "title": "Lanterns Over Moonberries",
-      "start": "m1",
+      "title": "Ch 3 · Caught in the Rain",
+      "start": "c3_1",
       "nodes": {
-        "m1": {
+        "c3_1": {
           "speaker": "mei",
           "expression": "surprised",
-          "text": "Wait — hold completely still! There's a tiny golden speck of Heart-Tree pollen right on the tip of your nose.",
-          "next": "m2"
+          "text": "Ack — the sky opened right up! Quick, Rowan, duck beneath the Heart-Tree's roots with me! Wait, let me pull my cloak over your shoulder before you're soaked through!",
+          "effects": { "weather": "rain" },
+          "next": "c3_2"
         },
-        "m2": {
+        "c3_2": {
           "speaker": "mei",
-          "expression": "blush",
-          "text": "When twilight settles over the pond and the fireflies wake up, this clearing finally feels bright again instead of fading away.",
+          "expression": "shy",
+          "text": "...Oh. We're standing awfully close, aren't we? Listen to the rain drumming on the mossy canopy... It's strange. I've always hated storms until right this second.",
+          "next": "c3_3"
+        },
+        "c3_3": {
+          "speaker": "mei",
+          "expression": "warm",
+          "text": "Can I tell you something I've never told Barnaby or Sora? After my grandmother passed, I stayed by this fading tree because I was scared to leave... scared of starting over somewhere new.",
           "choices": [
             {
-              "label": "Thank you for teaching me to slow down.",
-              "next": "m3",
-              "effects": { "hearts": { "mei": 85 }, "compost": 3, "coins": 60 }
+              "label": "I left the city because I felt lost too. You made this place feel like home.",
+              "next": "c3_4a",
+              "effects": { "hearts": { "mei": 90 }, "compost": 2 }
+            },
+            {
+              "label": "Move a little closer and rest your hand near hers",
+              "next": "c3_4b",
+              "effects": { "hearts": { "mei": 95 }, "seeds": { "strawberry": 2, "blueberry": 2 } }
             }
           ]
         },
-        "m3": {
+        "c3_4a": {
           "speaker": "mei",
-          "expression": "proud",
-          "text": "And thank you for giving Cloverhollow Valley its heartbeat back. If you ever start a New Season, carry a Moonberry paired with a Turnip — legend says it blooms into Starlight."
+          "expression": "blush",
+          "text": "Rowan... you really do listen with your whole heart. Every day I watch you dig into wet soil like you're promising the valley a gentler tomorrow. I don't feel afraid of tomorrow anymore.",
+          "next": "c3_5"
+        },
+        "c3_4b": {
+          "speaker": "mei",
+          "expression": "blush",
+          "text": "*catches her breath softly* ...Your fingers are warm even in the rain. I left so many pages blank in my journal because I didn't know what I was waiting for. Maybe it was someone brave enough to begin again beside me.",
+          "next": "c3_5"
+        },
+        "c3_5": {
+          "speaker": "mei",
+          "expression": "warm",
+          "text": "Look up! Even the Heart-Tree's roots glowed amber when we opened up. When the sky clears, try planting compatible crops side by side — Meadow Berry beside Cobalt Berry, or Sunbeam Bloom beside Calm Lavender.",
+          "next": "c3_6"
+        },
+        "c3_6": {
+          "speaker": "mei",
+          "expression": "happy",
+          "text": "Next Objective: Unlock your first rare hybrid flower at the homestead beds and reach ♥4 with Mei, then meet her by the pond at dusk for Chapter 4!",
+          "effects": { "flag": "romance_ch3_done", "compost": 2 }
         }
       }
     },
     {
       "chapter": 4,
-      "title": "The Botanist's Keepsake",
-      "start": "m1",
+      "title": "Ch 4 · Stargazing by the Pond",
+      "start": "c4_1",
       "nodes": {
-        "m1": {
+        "c4_1": {
           "speaker": "mei",
-          "expression": "happy",
-          "text": "I stitched a little pressed-leaf bookmark from the Ancient Heart-Tree for you. Every time a new Year turns, I'll add another petal from your homestead.",
-          "next": "m2"
+          "expression": "surprised",
+          "text": "You did it, Rowan! A real, living hybrid bloom! Look how the Heart-Tree Pond mirrors both the stars overhead and the soft glow waking in your garden!",
+          "next": "c4_2"
         },
-        "m2": {
+        "c4_2": {
+          "speaker": "mei",
+          "expression": "warm",
+          "text": "Come sit on the mossy stones beside me. Kiki swore the fireflies would put on a show tonight, and look — they're drifting straight over the lily pads like spilled lantern light.",
+          "next": "c4_3"
+        },
+        "c4_3": {
+          "speaker": "mei",
+          "expression": "shy",
+          "text": "I pressed a sketch of your rare hybrid in my field journal... right next to a dried chamomile sprig from Oakhaven. Wait — oh! Our hands just bumped reaching for the lantern.",
+          "choices": [
+            {
+              "label": "Don't pull away — let your fingers lace gently with hers",
+              "next": "c4_4a",
+              "effects": { "hearts": { "mei": 95 } }
+            },
+            {
+              "label": "Ask which constellation reminds her of Cloverhollow",
+              "next": "c4_4b",
+              "effects": { "hearts": { "mei": 85 }, "seeds": { "moonberry": 1 } }
+            }
+          ]
+        },
+        "c4_4a": {
           "speaker": "mei",
           "expression": "blush",
-          "text": "The fading magic is finally turning warm and steady again, Rowan. Watching sprouts curl toward the morning sun with you is still my favorite chapter.",
-          "effects": { "hearts": { "mei": 100 }, "seeds": { "moonberry": 1, "sunblossom": 1 }, "coins": 120 }
+          "text": "Rowan... if I close my eyes I can hear the water, the fireflies, and my own heart all keeping the same beat. Stay like this a little longer, okay?",
+          "next": "c4_5"
+        },
+        "c4_4b": {
+          "speaker": "mei",
+          "expression": "happy",
+          "text": "That little arc above the pine ridge — Grandmother called it the Gardener's Cup, pouring quiet luck onto anyone who plants with love. Take this rare Moonberry seed!",
+          "next": "c4_5"
+        },
+        "c4_5": {
+          "speaker": "mei",
+          "expression": "warm",
+          "text": "Look at the Ancient Heart-Tree behind us... it's almost ready to bloom completely. When it does, there's something I've been holding in my chest since the day I dropped my notes in your clover.",
+          "next": "c4_6"
+        },
+        "c4_6": {
+          "speaker": "mei",
+          "expression": "shy",
+          "text": "Next Objective: Reach ♥5 with Mei, then walk to the Ancient Heart-Tree for Chapter 5 — to restore its light together and hear what Mei wants to tell you.",
+          "effects": { "flag": "romance_ch4_done", "coins": 60, "hearts": { "mei": 20 } }
+        }
+      }
+    },
+    {
+      "chapter": 5,
+      "title": "Ch 5 · Beneath the Blooming Heart-Tree",
+      "start": "c5_1",
+      "nodes": {
+        "c5_1": {
+          "speaker": "mei",
+          "expression": "surprised",
+          "text": "Look, Rowan — look up! Every single branch is shining emerald-gold! The Ancient Heart-Tree isn't fading anymore... it's breathing with us!",
+          "next": "c5_2"
+        },
+        "c5_2": {
+          "speaker": "mei",
+          "expression": "warm",
+          "text": "All that care — the first crooked Turnip row, the tea mugs in Oakhaven, the cloak in the rain, the rare hybrid blooming under the stars — it woke the whole valley back to life.",
+          "next": "c5_3"
+        },
+        "c5_3": {
+          "speaker": "mei",
+          "expression": "shy",
+          "text": "My hands are shaking worse than that first morning at the homestead... Rowan, I didn't just fall back in love with Cloverhollow Valley. I fell completely, hopelessly in love with you.",
+          "choices": [
+            {
+              "label": "I love you too, Mei — you're my favorite part of every morning.",
+              "next": "c5_4a",
+              "effects": { "hearts": { "mei": 100 }, "flag": "mei_confession_done" }
+            },
+            {
+              "label": "Take her hand and pull her gently under the golden petals.",
+              "next": "c5_4b",
+              "effects": { "hearts": { "mei": 100 }, "flag": "mei_confession_done" }
+            },
+            {
+              "label": "Every season from now on, I want to tend this life beside you.",
+              "next": "c5_4c",
+              "effects": { "hearts": { "mei": 100 }, "flag": "mei_confession_done" }
+            }
+          ]
+        },
+        "c5_4a": {
+          "speaker": "mei",
+          "expression": "blush",
+          "text": "*tears sparkling like dew* Oh, Rowan... you really mean it! Even my glasses fogged up again! Come here — I want a hundred quiet mornings with you.",
+          "next": "c5_5"
+        },
+        "c5_4b": {
+          "speaker": "mei",
+          "expression": "blush",
+          "text": "Oh...! *leans softly against your chest beneath the falling petals* Your heartbeat is so steady. I finally feel completely, wholly home.",
+          "next": "c5_5"
+        },
+        "c5_4c": {
+          "speaker": "mei",
+          "expression": "warm",
+          "text": "Every spring blossom, every summer storm, every autumn pumpkin, every frosted winter morning... yes, Rowan. Yes, a thousand times yes.",
+          "next": "c5_5"
+        },
+        "c5_5": {
+          "speaker": "mei",
+          "expression": "happy",
+          "text": "Here — take these keepsake Moonberry and Sunblossom seeds to plant in our brightest row. The Heart-Tree is restored, and my heart is yours.",
+          "effects": {
+            "flag": "heart_tree_restored",
+            "seeds": { "moonberry": 1, "sunblossom": 1 },
+            "coins": 120,
+            "compost": 3
+          },
+          "next": "c5_6"
+        },
+        "c5_6": {
+          "speaker": "mei",
+          "expression": "warm",
+          "text": "Next Objective: Visit Mei at ♥6 for Chapter 6 — the beginning of our cozy endless life together, seasonal festivals, and morning garden dates!",
+          "effects": { "flag": "heart_tree_seen" }
+        }
+      }
+    },
+    {
+      "chapter": 6,
+      "title": "Ch 6+ · Every Morning After",
+      "start": "c6_1",
+      "nodes": {
+        "c6_1": {
+          "speaker": "mei",
+          "expression": "warm",
+          "text": "Good morning, sleepyhead! I walked over to the homestead before the dew dried, brought two steaming mugs of honey tea, and checked on our favorite blooming beds.",
+          "next": "c6_2"
+        },
+        "c6_2": {
+          "speaker": "mei",
+          "expression": "happy",
+          "text": "I stitched a pressed-leaf bookmark from the restored Heart-Tree for our kitchen table. From today on, every new season means another petal tucked inside our story together.",
+          "choices": [
+            {
+              "label": "Walk through the flowers hand-in-hand this morning",
+              "next": "c6_3a",
+              "effects": { "hearts": { "mei": 90 }, "coins": 80 }
+            },
+            {
+              "label": "Promise a cozy pond date under tonight's fireflies",
+              "next": "c6_3b",
+              "effects": { "hearts": { "mei": 90 }, "compost": 3 }
+            }
+          ]
+        },
+        "c6_3a": {
+          "speaker": "mei",
+          "expression": "blush",
+          "text": "I'd love nothing more, Rowan. Look how tall the sprouts grew while we were busy smiling at each other. Let's make today soft and unhurried.",
+          "next": "c6_4"
+        },
+        "c6_3b": {
+          "speaker": "mei",
+          "expression": "shy",
+          "text": "Heehee, it's a date! I'll pack the woven blanket, two fresh teacups, and our journal. Remember to check in anytime — I'll always have a warm visit waiting.",
+          "next": "c6_4"
+        },
+        "c6_4": {
+          "speaker": "mei",
+          "expression": "warm",
+          "text": "Chapter 6+ Unlocked: Our endless cozy life together! Enjoy seasonal festivals, morning garden visits, stargazing dates, and daily letters from across Cloverhollow Valley.",
+          "effects": { "flag": "mei_partner", "hearts": { "mei": 50 } }
         }
       }
     }

@@ -5,43 +5,43 @@
   "nodes": {
     "ht1": {
       "speaker": "mei",
-      "expression": "thoughtful",
-      "text": "The bark is warm beneath your fingertips, Rowan, like sunlight trapped inside a teacup... yet its lantern-pale pulse is softer than it used to be.",
+      "expression": "warm",
+      "text": "You found the path north, Rowan... Put your palm against the bark. Feel how warm it still is, like sunlight steeped in a quiet teacup?",
       "next": "ht2"
     },
     "ht2": {
       "speaker": "mei",
-      "expression": "surprised",
-      "text": "For generations this Ancient Heart-Tree braided the seasons together across Cloverhollow Valley. When the old homestead went quiet, its magic began to fade.",
+      "expression": "shy",
+      "text": "For years I've walked up here alone to measure its fading pulse. It always seemed a little lonely... until you started clearing the homestead beds.",
       "choices": [
         {
-          "label": "Press your ear to the roots and listen",
+          "label": "You don't have to keep watch alone anymore, Mei.",
           "next": "ht3a",
-          "effects": { "hearts": { "mei": 35 }, "compost": 1 }
+          "effects": { "hearts": { "mei": 45 }, "seeds": { "lavender": 1 } }
         },
         {
-          "label": "Pledge to tend the valley back into bloom",
+          "label": "Let's listen to the roots together.",
           "next": "ht3b",
-          "effects": { "hearts": { "mei": 40 }, "seeds": { "lavender": 1 } }
+          "effects": { "hearts": { "mei": 40 }, "compost": 1 }
         }
       ]
     },
     "ht3a": {
       "speaker": "mei",
-      "expression": "happy",
-      "text": "Hear that faint golden hum? The roots remember laughter, rain, and cross-pollinated blooms. I scooped a little glowing leaf-mold from the shrine for your backpack!",
+      "expression": "blush",
+      "text": "Oh... Rowan. Wait — did you hear that? A soft chime trembled right through the leaves! Take this Calm Lavender seed; I think the tree likes you already.",
       "next": "ht4"
     },
     "ht3b": {
       "speaker": "mei",
-      "expression": "blush",
-      "text": "Look! A pale petal drifted right onto your straw hat! Take this Calm Lavender seed — the Heart-Tree wakes a little more with every new crop you discover.",
+      "expression": "surprised",
+      "text": "Wait — shh! A tiny pale petal just drifted right onto your hat. Its hum gets stronger when both of us are standing here. Here's a scoop of glowing moss compost!",
       "next": "ht4"
     },
     "ht4": {
       "speaker": "mei",
-      "expression": "proud",
-      "text": "Grow vegetables, pair neighbors for rare hybrids, and visit us in the clearing anytime. Together we'll bring Cloverhollow Valley's magic roaring softly back.",
+      "expression": "happy",
+      "text": "Keep tending your beds and planting flowers side by side to awaken rare hybrids. Come talk with me as our bond grows — I have a feeling the Heart-Tree is saving its brightest bloom for us.",
       "effects": { "flag": "heart_tree_seen" }
     }
   }
