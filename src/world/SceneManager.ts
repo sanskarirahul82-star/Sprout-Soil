@@ -7,17 +7,31 @@ import { GardenBedView } from '../crops/gardenBed';
 import { ParticleSystem } from '../crops/particles';
 import type { GameState, VillagerId } from '../systems/types';
 import { CameraController, type TapEvent } from './cameraController';
-import { SkyWeatherSystem } from './skyWeather';
+import { InteractionSystem, type InteractTarget } from './interactionSystem';
+import { PlayerCharacter } from './playerCharacter';
+import { SkyWeatherSystem, getTimePhase } from './skyWeather';
 import { TerrainAndProps } from './terrainAndProps';
+import { disposeToonCaches } from './toonMaterials';
 import { VillagerFigures } from './villagerFigures';
+import {
+  GARDEN_ORIGIN,
+  GRID_OFFSET,
+  GRID_SPACING,
+  HEART_TREE_POS,
+  PLAYER_SPAWN,
+  getTerrainHeight,
+  resolveCollisions,
+} from './worldLayout';
 
 export type WorldTapTarget =
   | { type: 'bed'; bedId: number }
   | { type: 'villager'; villagerId: VillagerId }
-  | { type: 'market' };
+  | { type: 'market' }
+  | { type: 'workshop' }
+  | { type: 'heart_tree' }
+  | { type: 'mailbox' };
 
-const GRID_SPACING = 1.98;
-const GRID_OFFSET = -((3 * GRID_SPACING) / 2);
+const HEART_THRESHOLDS = [1, 2, 3, 5];
 
 export class SceneManager {
   public readonly renderer: THREE.WebGLRenderer;
@@ -26,16 +40,21 @@ export class SceneManager {
   public readonly composer: EffectComposer;
   public readonly particles: ParticleSystem;
   public readonly cameraController: CameraController;
+  public readonly player: PlayerCharacter;
+  public readonly villagers: VillagerFigures;
+  public readonly skyWeather: SkyWeatherSystem;
+  public readonly terrain: TerrainAndProps;
+  public readonly interactionSystem: InteractionSystem;
 
   private readonly bloomPass: UnrealBloomPass;
-  private readonly skyWeather: SkyWeatherSystem;
-  private readonly terrain: TerrainAndProps;
-  private readonly villagers: VillagerFigures;
   private readonly bedViews: GardenBedView[] = [];
+  private readonly bedPositions: { bedId: number; pos: THREE.Vector3 }[] = [];
+  private readonly villagerPositions: { id: VillagerId; pos: THREE.Vector3 }[] = [];
   private readonly raycaster = new THREE.Raycaster();
   private readonly ndc = new THREE.Vector2();
   private readonly hitTargets: THREE.Object3D[] = [];
   private readonly onWorldTap: (target: WorldTapTarget) => void;
+  private readonly heartTreeFocusPos: THREE.Vector3;
 
   private useBloom = true;
   private lastSprinklerBurst = 0;
@@ -60,14 +79,15 @@ export class SceneManager {
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.25, 160);
+    // Far plane MUST exceed the 185m sky dome radius so the horizon never clips
+    this.camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 0.25, 260);
 
     // Post-processing composer with subtle cozy bloom
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.bloomPass = new UnrealBloomPass(
       new THREE.Vector2(window.innerWidth, window.innerHeight),
-      0.24,
+      0.22,
       0.55,
       0.86
     );
@@ -80,31 +100,55 @@ export class SceneManager {
 
     this.terrain = new TerrainAndProps();
     this.scene.add(this.terrain.group);
-    this.hitTargets.push(this.terrain.refs.marketHitMesh);
+    this.hitTargets.push(
+      this.terrain.marketHitMesh,
+      this.terrain.workshopHitMesh,
+      this.terrain.heartTreeHitMesh,
+      this.terrain.mailboxHitMesh
+    );
 
     this.villagers = new VillagerFigures();
     this.scene.add(this.villagers.group);
     this.hitTargets.push(...this.villagers.hitMeshes);
+    this.villagerPositions.push(...this.villagers.getVillagerPositions());
 
-    // 4x4 grid of 16 raised garden beds
+    // 4x4 grid of 16 raised garden beds aligned with GARDEN_ORIGIN & greenhouse row 0
     for (const bed of initialState.beds) {
-      const pos = new THREE.Vector3(
-        GRID_OFFSET + bed.col * GRID_SPACING,
-        0,
-        GRID_OFFSET + bed.row * GRID_SPACING
-      );
+      const wx = GARDEN_ORIGIN.x + GRID_OFFSET + bed.col * GRID_SPACING;
+      const wz = GARDEN_ORIGIN.z + GRID_OFFSET + bed.row * GRID_SPACING;
+      const pos = new THREE.Vector3(wx, getTerrainHeight(wx, wz), wz);
       const bv = new GardenBedView(bed, pos);
       this.bedViews.push(bv);
+      this.bedPositions.push({ bedId: bed.id, pos: bv.getWorldCenter() });
       this.scene.add(bv.group);
       this.hitTargets.push(bv.hitMesh);
     }
 
+    // Playable character: Rowan
+    this.player = new PlayerCharacter();
+    this.scene.add(this.player.group);
+
+    // Context-sensitive ground indicator
+    this.interactionSystem = new InteractionSystem();
+    this.scene.add(this.interactionSystem.indicatorGroup);
+
     this.particles = new ParticleSystem(200);
     this.scene.add(this.particles.group);
 
-    this.cameraController = new CameraController(this.camera, canvas, (ev) => this.handleTap(ev));
-    this.cameraController.setTitleMode(!initialState.started);
+    this.heartTreeFocusPos = new THREE.Vector3(
+      HEART_TREE_POS.x,
+      getTerrainHeight(HEART_TREE_POS.x, HEART_TREE_POS.z) + 1.3,
+      HEART_TREE_POS.z + 1.3
+    );
 
+    this.cameraController = new CameraController(this.camera, canvas, (ev) => this.handleTap(ev));
+
+    // Place Rowan at saved pose (clamped cleanly inside world colliders) or default spawn
+    const rawPlayer = initialState.player ?? PLAYER_SPAWN;
+    const safeStart = resolveCollisions(rawPlayer.x, rawPlayer.z, 0.42);
+    this.setPlayerPose(safeStart.x, safeStart.z, rawPlayer.yaw);
+
+    this.cameraController.setTitleMode(!initialState.started);
     this.setQuality(initialState.settings.highQuality);
     this.syncState(initialState);
 
@@ -113,9 +157,35 @@ export class SceneManager {
 
   public setQuality(high: boolean): void {
     this.useBloom = high;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, high ? 2 : 1.35));
+    const dpr = Math.min(window.devicePixelRatio || 1, high ? 2 : 1.35);
+    this.renderer.setPixelRatio(dpr);
+    this.composer.setPixelRatio(dpr);
     this.renderer.shadowMap.enabled = true;
-    this.bloomPass.strength = high ? 0.24 : 0.0;
+    this.bloomPass.strength = high ? 0.22 : 0.0;
+    this.skyWeather.setQuality(high);
+  }
+
+  public setPlayerPose(x: number, z: number, yaw: number): void {
+    const y = getTerrainHeight(x, z);
+    this.player.setPose(x, y, z, yaw);
+    this.cameraController.setFollowTarget(this.player.position, this.player.yaw);
+    this.skyWeather.setFocusPosition(this.player.position);
+  }
+
+  public getPlayerPosition(): THREE.Vector3 {
+    return this.player.position;
+  }
+
+  public emitFootstepDust(): void {
+    this.particles.emitFootstepDust(this.player.position);
+  }
+
+  public emitHeartTreeMagic(): void {
+    this.particles.emitHybridMagic(this.heartTreeFocusPos);
+  }
+
+  public getHeartTreeFocusPos(): THREE.Vector3 {
+    return this.heartTreeFocusPos;
   }
 
   public syncState(state: GameState): void {
@@ -123,17 +193,26 @@ export class SceneManager {
       const view = this.bedViews[bed.id];
       if (view) view.sync(bed);
     }
-    this.terrain.syncUpgrades(
-      state.greenhouseUnlocked,
-      state.beehives,
-      state.cosmetics,
-      state.season
-    );
-    // Show floating event bubble on villagers with unread story/talk available
+    this.terrain.syncUpgrades(state);
+
+    // Show floating event bubble on villagers with unread daily chat or ready chapter
     (['mei', 'barnaby', 'sora', 'kiki'] as VillagerId[]).forEach((vid) => {
       const vs = state.villagers[vid];
-      this.villagers.setBubbleVisible(vid, !vs.talkedToday);
+      const chapterReady =
+        vs.chapter < HEART_THRESHOLDS.length &&
+        vs.hearts >= (HEART_THRESHOLDS[vs.chapter] ?? 1);
+      this.villagers.setBubbleVisible(vid, !vs.talkedToday || chapterReady);
     });
+  }
+
+  public updateInteractTarget(state: GameState): InteractTarget | null {
+    return this.interactionSystem.findBestTarget(
+      this.player.position,
+      this.player.yaw,
+      state,
+      this.bedPositions,
+      this.villagerPositions
+    );
   }
 
   public getBedWorldPos(bedId: number): THREE.Vector3 {
@@ -146,8 +225,8 @@ export class SceneManager {
 
   private handleTap(ev: TapEvent): void {
     const rect = this.renderer.domElement.getBoundingClientRect();
-    this.ndc.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
-    this.ndc.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+    this.ndc.x = ((ev.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
+    this.ndc.y = -((ev.clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1;
 
     this.raycaster.setFromCamera(this.ndc, this.camera);
     const hits = this.raycaster.intersectObjects(this.hitTargets, false);
@@ -160,6 +239,12 @@ export class SceneManager {
       this.onWorldTap({ type: 'villager', villagerId: data.villagerId });
     } else if (data.type === 'market') {
       this.onWorldTap({ type: 'market' });
+    } else if (data.type === 'workshop') {
+      this.onWorldTap({ type: 'workshop' });
+    } else if (data.type === 'heart_tree') {
+      this.onWorldTap({ type: 'heart_tree' });
+    } else if (data.type === 'mailbox') {
+      this.onWorldTap({ type: 'mailbox' });
     }
   }
 
@@ -173,7 +258,15 @@ export class SceneManager {
     this.bloomPass.setSize(w, h);
   };
 
-  public renderFrame(elapsed: number, dt: number, state: GameState): void {
+  public renderFrame(
+    dt: number,
+    elapsed: number,
+    state: GameState,
+    moveSpeed: number,
+    maxSpeed: number,
+    interactTarget: InteractTarget | null
+  ): boolean {
+    this.skyWeather.setFocusPosition(this.player.position);
     this.skyWeather.update(
       elapsed,
       dt,
@@ -182,7 +275,12 @@ export class SceneManager {
       state.season,
       state.cosmetics.auroraFireflies
     );
-    this.terrain.update(elapsed, dt, this.skyWeather.nightGlow);
+
+    const nightGlow = this.skyWeather.getNightGlow();
+    const phase = getTimePhase(state.timeOfDay);
+
+    this.terrain.update(dt, elapsed, phase, nightGlow, state.weather);
+    const didFootstep = this.player.update(dt, moveSpeed, maxSpeed, nightGlow);
     this.villagers.update(elapsed);
 
     const emitMist = elapsed - this.lastSprinklerBurst > 0.22;
@@ -196,6 +294,9 @@ export class SceneManager {
     }
 
     this.particles.update(dt);
+    this.interactionSystem.update(dt, interactTarget);
+
+    this.cameraController.setFollowTarget(this.player.position, this.player.yaw);
     this.cameraController.update(dt);
 
     if (this.useBloom) {
@@ -203,11 +304,17 @@ export class SceneManager {
     } else {
       this.renderer.render(this.scene, this.camera);
     }
+
+    return didFootstep;
   }
 
   public dispose(): void {
     window.removeEventListener('resize', this.handleResize);
     this.cameraController.dispose();
+    this.terrain.dispose();
+    this.skyWeather.dispose();
+    this.player.dispose?.();
+    disposeToonCaches();
     this.renderer.dispose();
   }
 }

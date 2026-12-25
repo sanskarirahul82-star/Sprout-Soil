@@ -4,6 +4,7 @@ import barnabyRaw from './scripts/barnaby.json';
 import soraRaw from './scripts/sora.json';
 import kikiRaw from './scripts/kiki.json';
 import festivalsRaw from './scripts/festivals.json';
+import heartTreeRaw from './scripts/heart_tree.json';
 import type { Expression, GameState, SeasonId, VillagerId, WeatherType } from '../systems/types';
 import { generateEndlessChat } from './endlessStory';
 
@@ -36,6 +37,7 @@ export interface DialogueScript {
   title: string;
   start: string;
   nodes: Record<string, DialogueNode>;
+  isCard?: boolean;
 }
 
 interface CharacterArc {
@@ -49,6 +51,7 @@ interface CharacterArc {
 }
 
 const INTRO_SCRIPT = introRaw as unknown as DialogueScript;
+const HEART_TREE_SCRIPT = heartTreeRaw as unknown as DialogueScript;
 const ARCS: Record<VillagerId, CharacterArc> = {
   mei: meiRaw as unknown as CharacterArc,
   barnaby: barnabyRaw as unknown as CharacterArc,
@@ -67,6 +70,7 @@ export interface ActiveDialogueView {
   choices: DialogueChoice[];
   canAdvance: boolean;
   scriptTitle: string;
+  isCard?: boolean;
 }
 
 export class StoryEngine {
@@ -99,6 +103,80 @@ export class StoryEngine {
   public startFestival(season: SeasonId | 'prestige', onFinish?: () => void): void {
     const script = FESTIVALS[season];
     if (script) this.startScript(script, onFinish);
+  }
+
+  public startHeartTree(state: GameState, onFinish?: () => void): void {
+    if (!state.storyFlags.heart_tree_seen) {
+      this.startScript(HEART_TREE_SCRIPT, onFinish);
+      return;
+    }
+
+    const discovered = state.discoveredCrops.length;
+    const hybrids = state.stats.hybridsDiscovered;
+    const glowNote =
+      hybrids >= 3
+        ? 'Its canopy shimmers bright emerald-gold — the valley’s ancient magic is singing again!'
+        : hybrids > 0
+          ? `A warm glow climbs the mossy trunk, stirred by the ${hybrids} rare hybrid${hybrids === 1 ? '' : 's'} thriving in your beds.`
+          : discovered >= 6
+            ? 'Tiny pale lights drift between the boughs. Cross-pollinating neighboring crops may reawaken its full radiance.'
+            : 'Its lantern-soft pulse rests quietly beneath the bark, waiting for more blooms to return to Cloverhollow Valley.';
+
+    this.startScript(
+      {
+        id: `heart_tree_reflect_${state.totalDays}`,
+        title: 'The Ancient Heart-Tree',
+        start: 'r1',
+        nodes: {
+          r1: {
+            speaker: 'mei',
+            expression: hybrids > 0 ? 'happy' : 'thoughtful',
+            text: `Year ${state.year} · ${discovered} crops recorded · ${hybrids} hybrid${hybrids === 1 ? '' : 's'} awakened. ${glowNote}`,
+            choices: [
+              {
+                label: 'Rest beside the glowing roots',
+                next: 'r2a',
+                effects: { hearts: { mei: 15 } },
+              },
+              {
+                label: 'Ask Mei for a hybrid hint',
+                next: 'r2b',
+              },
+            ],
+          },
+          r2a: {
+            speaker: 'mei',
+            expression: 'blush',
+            text: 'The breeze through these leaves always feels like the whole valley exhaling happily. Thank you for tending Cloverhollow, Rowan.',
+          },
+          r2b: {
+            speaker: 'mei',
+            expression: 'proud',
+            text: 'Try planting Meadow Berry beside Cobalt Berry, Sunbeam Bloom beside Calm Lavender, or Cottage Pumpkin beside Sweet Corn — the bees do the magic!',
+          },
+        },
+      },
+      onFinish
+    );
+  }
+
+  public startSignpost(title: string, text: string, onFinish?: () => void): void {
+    this.startScript(
+      {
+        id: `sign_${title.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`,
+        title,
+        start: 's1',
+        isCard: true,
+        nodes: {
+          s1: {
+            speaker: 'barnaby',
+            expression: 'happy',
+            text,
+          },
+        },
+      },
+      onFinish
+    );
   }
 
   public startVillagerConversation(id: VillagerId, state: GameState, onFinish?: () => void): void {
@@ -239,6 +317,7 @@ export class StoryEngine {
       choices: !isTyping && node.choices ? node.choices : [],
       canAdvance: !isTyping && (!node.choices || node.choices.length === 0),
       scriptTitle: this.activeScript.title,
+      isCard: Boolean(this.activeScript.isCard),
     };
   }
 }

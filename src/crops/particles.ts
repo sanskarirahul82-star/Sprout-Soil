@@ -17,15 +17,17 @@ interface ParticleItem {
 /**
  * Lightweight pooled 3D particle system for mobile 60 FPS performance.
  * Handles water splashes, soil clods, weed leaves, compost puffs,
- * golden harvest sparkles, sprinkler mist, and hybrid pollination orbs.
+ * golden harvest sparkles, sprinkler mist, hybrid pollination orbs,
+ * unlock dust, and Rowan footstep dust puffs.
  */
 export class ParticleSystem {
   public readonly group = new THREE.Group();
   private readonly pool: ParticleItem[] = [];
   private readonly sphereGeo = new THREE.SphereGeometry(0.06, 6, 5);
   private readonly boxGeo = new THREE.BoxGeometry(0.075, 0.055, 0.075);
+  private readonly tmpOrigin = new THREE.Vector3();
 
-  constructor(maxParticles = 180) {
+  constructor(maxParticles = 200) {
     this.group.name = 'particles';
     for (let i = 0; i < maxParticles; i++) {
       const geo = i % 3 === 0 ? this.boxGeo : this.sphereGeo;
@@ -89,8 +91,13 @@ export class ParticleSystem {
     for (let i = 0; i < 14; i++) {
       const ang = Math.random() * Math.PI * 2;
       const spd = 0.5 + Math.random() * 0.9;
+      this.tmpOrigin.set(
+        pos.x + (Math.random() - 0.5) * 0.5,
+        pos.y + 0.35,
+        pos.z + (Math.random() - 0.5) * 0.5
+      );
       this.spawn(
-        new THREE.Vector3(pos.x + (Math.random() - 0.5) * 0.5, pos.y + 0.35, pos.z + (Math.random() - 0.5) * 0.5),
+        this.tmpOrigin,
         colors[i % colors.length],
         Math.cos(ang) * spd,
         1.5 + Math.random() * 1.4,
@@ -104,10 +111,11 @@ export class ParticleSystem {
   }
 
   public emitSprinklerMist(pos: THREE.Vector3, angle: number): void {
+    this.tmpOrigin.set(pos.x, pos.y + 0.52, pos.z);
     for (let i = 0; i < 2; i++) {
       const a = angle + i * Math.PI;
       this.spawn(
-        new THREE.Vector3(pos.x, pos.y + 0.52, pos.z),
+        this.tmpOrigin,
         0xb3ecff,
         Math.cos(a) * (1.2 + Math.random() * 0.5),
         0.9 + Math.random() * 0.4,
@@ -125,8 +133,13 @@ export class ParticleSystem {
     for (let i = 0; i < 12; i++) {
       const ang = Math.random() * Math.PI * 2;
       const spd = 0.4 + Math.random() * 0.85;
+      this.tmpOrigin.set(
+        pos.x + (Math.random() - 0.5) * 0.6,
+        pos.y + 0.32,
+        pos.z + (Math.random() - 0.5) * 0.6
+      );
       this.spawn(
-        new THREE.Vector3(pos.x + (Math.random() - 0.5) * 0.6, pos.y + 0.32, pos.z + (Math.random() - 0.5) * 0.6),
+        this.tmpOrigin,
         colors[i % colors.length],
         Math.cos(ang) * spd,
         1.3 + Math.random() * 1.1,
@@ -144,8 +157,13 @@ export class ParticleSystem {
     for (let i = 0; i < 16; i++) {
       const ang = Math.random() * Math.PI * 2;
       const spd = 0.6 + Math.random() * 1.0;
+      this.tmpOrigin.set(
+        pos.x + (Math.random() - 0.5) * 0.6,
+        pos.y + 0.4,
+        pos.z + (Math.random() - 0.5) * 0.6
+      );
       this.spawn(
-        new THREE.Vector3(pos.x + (Math.random() - 0.5) * 0.6, pos.y + 0.4, pos.z + (Math.random() - 0.5) * 0.6),
+        this.tmpOrigin,
         colors[i % colors.length],
         Math.cos(ang) * spd,
         1.6 + Math.random() * 1.4,
@@ -163,8 +181,13 @@ export class ParticleSystem {
     for (let i = 0; i < 14; i++) {
       const ang = Math.random() * Math.PI * 2;
       const spd = 0.3 + Math.random() * 0.6;
+      this.tmpOrigin.set(
+        pos.x + (Math.random() - 0.5) * 0.7,
+        pos.y + 0.36,
+        pos.z + (Math.random() - 0.5) * 0.7
+      );
       this.spawn(
-        new THREE.Vector3(pos.x + (Math.random() - 0.5) * 0.7, pos.y + 0.36, pos.z + (Math.random() - 0.5) * 0.7),
+        this.tmpOrigin,
         colors[i % colors.length],
         Math.cos(ang) * spd,
         0.9 + Math.random() * 1.1,
@@ -179,11 +202,12 @@ export class ParticleSystem {
 
   public emitHarvestBurst(pos: THREE.Vector3, accentHex = 0xffd166): void {
     const colors = [0xffdf73, 0xfff6c9, accentHex, 0x9ce37d];
+    this.tmpOrigin.set(pos.x, pos.y + 0.55, pos.z);
     for (let i = 0; i < 24; i++) {
       const ang = Math.random() * Math.PI * 2;
       const spd = 0.6 + Math.random() * 1.5;
       this.spawn(
-        new THREE.Vector3(pos.x, pos.y + 0.55, pos.z),
+        this.tmpOrigin,
         colors[i % colors.length],
         Math.cos(ang) * spd,
         2.0 + Math.random() * 1.9,
@@ -198,11 +222,12 @@ export class ParticleSystem {
 
   public emitHybridMagic(pos: THREE.Vector3): void {
     const colors = [0xb3d4ff, 0xf2b5ff, 0xfff2a8, 0xffffff];
+    this.tmpOrigin.set(pos.x, pos.y + 0.5, pos.z);
     for (let i = 0; i < 26; i++) {
       const ang = Math.random() * Math.PI * 2;
       const spd = 0.5 + Math.random() * 1.2;
       this.spawn(
-        new THREE.Vector3(pos.x, pos.y + 0.5, pos.z),
+        this.tmpOrigin,
         colors[i % colors.length],
         Math.cos(ang) * spd,
         1.6 + Math.random() * 1.8,
@@ -217,11 +242,12 @@ export class ParticleSystem {
 
   public emitUnlockDust(pos: THREE.Vector3): void {
     const colors = [0xf5ebd8, 0xd8b182, 0xffdf73];
+    this.tmpOrigin.set(pos.x, pos.y + 0.25, pos.z);
     for (let i = 0; i < 22; i++) {
       const ang = Math.random() * Math.PI * 2;
       const spd = 0.8 + Math.random() * 1.4;
       this.spawn(
-        new THREE.Vector3(pos.x, pos.y + 0.25, pos.z),
+        this.tmpOrigin,
         colors[i % colors.length],
         Math.cos(ang) * spd,
         1.4 + Math.random() * 1.3,
@@ -230,6 +256,31 @@ export class ParticleSystem {
         0.7 + Math.random() * 0.4,
         1.2,
         0.0
+      );
+    }
+  }
+
+  /** Cozy little puff cloud triggered under Rowan's boots when walking/running. */
+  public emitFootstepDust(pos: THREE.Vector3): void {
+    const colors = [0xf2e6d0, 0xdfd0b4, 0xcab897];
+    for (let i = 0; i < 3; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const spd = 0.2 + Math.random() * 0.35;
+      this.tmpOrigin.set(
+        pos.x + (Math.random() - 0.5) * 0.22,
+        pos.y + 0.08,
+        pos.z + (Math.random() - 0.5) * 0.22
+      );
+      this.spawn(
+        this.tmpOrigin,
+        colors[i % colors.length],
+        Math.cos(ang) * spd,
+        0.35 + Math.random() * 0.28,
+        Math.sin(ang) * spd,
+        0.9,
+        0.34 + Math.random() * 0.14,
+        0.65,
+        0.08
       );
     }
   }

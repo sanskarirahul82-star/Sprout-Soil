@@ -9,13 +9,13 @@
         "s1": {
           "speaker": "sora",
           "expression": "happy",
-          "text": "Step right up to the finest striped awning east of the wishing well! Oh — it's just you, starlight.",
+          "text": "Step right up to Oakhaven Market Square — finest striped awning east of your homestead! Oh, it's just you, Rowan.",
           "next": "s2"
         },
         "s2": {
           "speaker": "sora",
           "expression": "thoughtful",
-          "text": "Quick tip from a traveling fox: don't sell everything the second you harvest. Watch the golden surge arrows in the Market drawer!",
+          "text": "Quick tip from a traveling fox: don't sell everything the second you harvest. Walk up to my stall counter and watch for golden surge arrows!",
           "choices": [
             {
               "label": "Smart! I'll keep an eye on trends.",
@@ -50,7 +50,7 @@
         "s1": {
           "speaker": "sora",
           "expression": "thoughtful",
-          "text": "I've traded tea leaves in seven seaside towns, yet nowhere smells quite as sweet as Cloverhollow right before sunset.",
+          "text": "I've traded tea leaves in seven seaside towns, yet nowhere smells quite as sweet as Oakhaven Market Square right before sunset.",
           "next": "s2"
         },
         "s2": {
@@ -80,7 +80,7 @@
         "s1": {
           "speaker": "sora",
           "expression": "surprised",
-          "text": "You'll never guess what the harbor guild just sent me! They're paying a fortune for Cloverhollow orchard fruit and glowing hybrids.",
+          "text": "You'll never guess what the harbor guild just sent me! They're paying a fortune for Cloverhollow orchard fruit and glowing Heart-Tree hybrids.",
           "next": "s2"
         },
         "s2": {
@@ -99,13 +99,13 @@
         "s1": {
           "speaker": "sora",
           "expression": "blush",
-          "text": "When we started, you had five Turnip seeds and a dream. Now look — merchants whisper about our little valley all the way to the coast.",
+          "text": "When we started, Rowan, you had five Turnip seeds and a dream. Now look — merchants whisper about Oakhaven all the way to the coast.",
           "next": "s2"
         },
         "s2": {
           "speaker": "sora",
           "expression": "happy",
-          "text": "No matter how many Years you bloom through, save the best harvest story for me at sunset, okay?",
+          "text": "No matter how many Years you bloom through, save the best harvest story for me at sunset under the awning, okay?",
           "effects": { "hearts": { "sora": 100 }, "coins": 160 }
         }
       }

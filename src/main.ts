@@ -29,10 +29,30 @@ import {
   hydrateState,
   seasonLabel,
 } from './systems/state';
-import type { GameState, VillagerId } from './systems/types';
+import type { GameState, VillagerId, ZoneId } from './systems/types';
 import { UiManager } from './ui/uiManager';
 import { SceneManager, type WorldTapTarget } from './world/SceneManager';
+import type { InteractTarget } from './world/interactionSystem';
 import { getTimePhase } from './world/skyWeather';
+import {
+  MAILBOX_POS,
+  PLAYER_SPAWN,
+  SIGNPOSTS,
+  getSurfaceAt,
+  getZoneAt,
+  resolveCollisions,
+} from './world/worldLayout';
+
+const WALK_SPEED = 5.4;
+const JOG_SPEED = 7.2;
+const SPRINT_SPEED = 8.4;
+const PLAYER_COLLIDER_RADIUS = 0.42;
+
+function shortestAngleDiff(from: number, to: number): number {
+  let diff = (to - from + Math.PI) % (Math.PI * 2);
+  if (diff < 0) diff += Math.PI * 2;
+  return diff - Math.PI;
+}
 
 // 1. Initialize & configure native mobile status bar safely
 if (Capacitor.isNativePlatform()) {
@@ -101,11 +121,66 @@ function applyStoryEffects(effects: StoryEffects): void {
   saveGame(state);
 }
 
-// 4. Scene Manager & UI Manager
+// 4. Scene Manager, Exploration State & UI Manager
 const sceneManager = new SceneManager(canvas, state, (target) => handleWorldTap(target));
 
+// Exploration input & tracking state
+let stickX = 0;
+let stickY = 0;
+const keysHeld = new Set<string>();
+let currentSpeed = 0;
+let footstepCount = 0;
+let currentInteractTarget: InteractTarget | null = null;
+let lastInteractId = '';
+let lastInteractSig = '';
+const initialZone = getZoneAt(sceneManager.getPlayerPosition().x, sceneManager.getPlayerPosition().z);
+let lastZoneId: ZoneId | null = initialZone?.id ?? null;
+let currentZoneName: string | null = initialZone?.name ?? null;
+
+function clearMovementInput(): void {
+  stickX = 0;
+  stickY = 0;
+  keysHeld.clear();
+  currentSpeed = 0;
+}
+
+function getInteractSignature(target: InteractTarget | null): string {
+  if (!target) return '';
+  return `${target.id}|${target.label}|${target.prompt}|${target.icon}|${target.highlight ?? ''}|${target.badge ? 1 : 0}`;
+}
+
+function refreshInteractTarget(): boolean {
+  const canExplore = state.started && !story.isActive() && !ui.isSheetOpen();
+  const next = canExplore ? sceneManager.updateInteractTarget(state) : null;
+  const sig = getInteractSignature(next);
+  currentInteractTarget = next;
+  if (sig !== lastInteractSig || (next?.id ?? '') !== lastInteractId) {
+    lastInteractId = next?.id ?? '';
+    lastInteractSig = sig;
+    return true;
+  }
+  return false;
+}
+
 function renderUi(): void {
-  ui.renderAll(state, story.getView(), otaUpdater.snapshot);
+  refreshInteractTarget();
+  ui.renderAll(state, otaUpdater.snapshot, currentInteractTarget, currentZoneName);
+}
+
+/** Always updates dialogue BEFORE renderAll so lastDialogueActive controls HUD visibility accurately. */
+function renderDialogueAndUi(): void {
+  ui.renderDialogue(story.getView(), state);
+  renderUi();
+}
+
+function faceTowards(worldX: number, worldZ: number): void {
+  const p = sceneManager.getPlayerPosition();
+  const dx = worldX - p.x;
+  const dz = worldZ - p.z;
+  if (dx * dx + dz * dz < 1e-4) return;
+  const yaw = Math.atan2(dx, dz);
+  sceneManager.setPlayerPose(p.x, p.z, yaw);
+  state.player = { x: p.x, z: p.z, yaw };
 }
 
 function ensureValidSelectedSeed(): void {
@@ -116,20 +191,86 @@ function ensureValidSelectedSeed(): void {
   }
 }
 
-const ui = new UiManager(uiRoot, {
-  startGame: () => {
-    audio.unlock();
-    state.started = true;
-    sceneManager.cameraController.setTitleMode(false);
-    if (!state.storyFlags.intro_done) {
-      story.startIntro(() => {
-        saveGame(state);
-        renderUi();
-      });
-    }
+function toggleCompostMode(): void {
+  state.selectedTool = state.selectedTool === 'compost' ? 'smart' : 'compost';
+  void hapticTap();
+  ui.showToast(
+    state.selectedTool === 'compost'
+      ? `Compost mode ON (${state.compost} left)`
+      : 'Smart farming mode'
+  );
+  saveGame(state);
+  renderUi();
+}
+
+function cycleOwnedSeed(): void {
+  const owned = CROP_LIST.filter((c) => (state.seeds[c.id] ?? 0) > 0);
+  if (owned.length === 0) {
+    ui.showToast("Out of seeds — visit Sora's Market!");
+    return;
+  }
+  const idx = owned.findIndex((c) => c.id === state.selectedSeed);
+  const next = owned[(idx + 1) % owned.length];
+  state.selectedSeed = next.id;
+  state.selectedTool = 'smart';
+  void hapticTap();
+  ui.showToast(`Selected ${next.name} (${state.seeds[next.id]})`);
+  saveGame(state);
+  renderUi();
+}
+
+function inspectHeartTree(): void {
+  if (!state.started || story.isActive() || ui.isSheetOpen()) return;
+  clearMovementInput();
+  audio.unlock();
+  const focusPos = sceneManager.getHeartTreeFocusPos();
+  faceTowards(focusPos.x, focusPos.z);
+  sceneManager.player.triggerInteractAnim();
+  sceneManager.emitHeartTreeMagic();
+  sceneManager.cameraController.focusOn(focusPos, 7.2);
+  audio.playHybrid();
+  void hapticSparkle();
+  story.startHeartTree(state, () => {
+    sceneManager.cameraController.clearFocus();
     saveGame(state);
-    renderUi();
-  },
+    sceneManager.syncState(state);
+    renderDialogueAndUi();
+  });
+  renderDialogueAndUi();
+}
+
+function startGameFlow(): void {
+  audio.unlock();
+  state.started = true;
+  clearMovementInput();
+
+  const savedPose = state.player ?? PLAYER_SPAWN;
+  const safePose = resolveCollisions(savedPose.x, savedPose.z, PLAYER_COLLIDER_RADIUS);
+  sceneManager.setPlayerPose(safePose.x, safePose.z, savedPose.yaw);
+  state.player = { x: safePose.x, z: safePose.z, yaw: savedPose.yaw };
+
+  const startZone = getZoneAt(safePose.x, safePose.z);
+  lastZoneId = startZone?.id ?? null;
+  currentZoneName = startZone?.name ?? null;
+
+  sceneManager.cameraController.setTitleMode(false);
+  sceneManager.cameraController.snapBehindTarget();
+
+  if (!state.storyFlags.intro_done) {
+    story.startIntro(() => {
+      saveGame(state);
+      renderDialogueAndUi();
+    });
+  } else if (startZone) {
+    ui.showZoneBanner(startZone.name);
+  }
+
+  saveGame(state);
+  renderDialogueAndUi();
+}
+
+const ui = new UiManager(uiRoot, {
+  startGame: () => startGameFlow(),
   selectTool: (tool) => {
     state.selectedTool = tool;
     void hapticTap();
@@ -279,13 +420,17 @@ const ui = new UiManager(uiRoot, {
   },
   talkToVillager: (id) => {
     ui.openSheet('none');
-    sceneManager.cameraController.focusOn(sceneManager.getVillagerWorldPos(id), 10.2);
+    clearMovementInput();
+    const pos = sceneManager.getVillagerWorldPos(id);
+    faceTowards(pos.x, pos.z);
+    sceneManager.cameraController.focusOn(pos, 5.6);
     story.startVillagerConversation(id, state, () => {
+      sceneManager.cameraController.clearFocus();
       saveGame(state);
       sceneManager.syncState(state);
-      renderUi();
+      renderDialogueAndUi();
     });
-    renderUi();
+    renderDialogueAndUi();
   },
   giftVillager: (id) => {
     const vs = state.villagers[id];
@@ -363,12 +508,13 @@ const ui = new UiManager(uiRoot, {
     sceneManager.particles.emitHybridMagic(sceneManager.getBedWorldPos(5));
     audio.playHybrid();
     void hapticSparkle();
+    clearMovementInput();
     story.startFestival('prestige', () => {
       saveGame(state);
-      renderUi();
+      renderDialogueAndUi();
     });
     saveGame(state);
-    renderUi();
+    renderDialogueAndUi();
   },
   buyCosmetic: (key) => {
     const cost = COSMETIC_COSTS[key];
@@ -424,20 +570,39 @@ const ui = new UiManager(uiRoot, {
     }
     state = hydrateState(parsed);
     state.started = true;
+    clearMovementInput();
+    const rawPose = state.player ?? PLAYER_SPAWN;
+    const safePose = resolveCollisions(rawPose.x, rawPose.z, PLAYER_COLLIDER_RADIUS);
+    sceneManager.setPlayerPose(safePose.x, safePose.z, rawPose.yaw);
+    state.player = { x: safePose.x, z: safePose.z, yaw: rawPose.yaw };
+    sceneManager.cameraController.setTitleMode(false);
+    sceneManager.cameraController.snapBehindTarget();
+    const zone = getZoneAt(safePose.x, safePose.z);
+    lastZoneId = zone?.id ?? null;
+    currentZoneName = zone?.name ?? null;
     saveGame(state);
     sceneManager.syncState(state);
     ui.showToast('Homestead save restored!');
-    renderUi();
+    renderDialogueAndUi();
   },
   resetSave: () => {
     clearSave();
     state = hydrateState(null);
     state.started = true;
+    clearMovementInput();
+    const safePose = resolveCollisions(PLAYER_SPAWN.x, PLAYER_SPAWN.z, PLAYER_COLLIDER_RADIUS);
+    sceneManager.setPlayerPose(safePose.x, safePose.z, PLAYER_SPAWN.yaw);
+    state.player = { x: safePose.x, z: safePose.z, yaw: PLAYER_SPAWN.yaw };
+    sceneManager.cameraController.setTitleMode(false);
+    sceneManager.cameraController.snapBehindTarget();
+    const zone = getZoneAt(safePose.x, safePose.z);
+    lastZoneId = zone?.id ?? null;
+    currentZoneName = zone?.name ?? null;
     saveGame(state);
     sceneManager.syncState(state);
     ui.openSheet('none');
     ui.showToast('Fresh homestead started!');
-    renderUi();
+    renderDialogueAndUi();
   },
   checkUpdates: () => {
     void otaUpdater.checkForUpdates(false);
@@ -450,23 +615,57 @@ const ui = new UiManager(uiRoot, {
     }
   },
   recenterCamera: () => {
-    sceneManager.cameraController.resetView();
+    sceneManager.cameraController.resetBehindPlayer();
   },
   advanceDialogue: () => {
     story.advance();
-    renderUi();
+    renderDialogueAndUi();
   },
   chooseDialogue: (idx) => {
     story.choose(idx);
-    renderUi();
+    renderDialogueAndUi();
   },
   openSheet: (sheet, tab) => {
+    if (sheet !== 'none') clearMovementInput();
     ui.openSheet(sheet, tab);
     renderUi();
   },
   onSoundClick: () => {
     audio.unlock();
     audio.playClick();
+  },
+  onMoveInput: (x, y) => {
+    stickX = Math.max(-1, Math.min(1, x));
+    stickY = Math.max(-1, Math.min(1, y));
+  },
+  onInteract: () => {
+    handleInteract(currentInteractTarget);
+  },
+  onToggleCompost: () => {
+    toggleCompostMode();
+  },
+  onCycleSeed: () => {
+    cycleOwnedSeed();
+  },
+  onOpenJournal: () => {
+    clearMovementInput();
+    ui.openSheet('villagers', 'neighbors');
+    renderUi();
+  },
+  onToggleMute: () => {
+    const nextEnabled = !(state.settings.musicEnabled || state.settings.sfxEnabled);
+    state.settings.musicEnabled = nextEnabled;
+    state.settings.sfxEnabled = nextEnabled;
+    audio.setSettings(nextEnabled, nextEnabled);
+    if (nextEnabled) {
+      audio.unlock();
+      audio.playClick();
+    }
+    saveGame(state);
+    renderUi();
+  },
+  onInspectHeartTree: () => {
+    inspectHeartTree();
   },
 });
 
@@ -478,35 +677,166 @@ otaUpdater.subscribe((snap) => {
   renderUi();
 });
 
-// 5. Core 3D World Tap Interactions (Raised Beds, Villagers, Market Stall)
+// 5. Open-World Proximity Interaction & Tap Fallback
+function distXZ(ax: number, az: number, bx: number, bz: number): number {
+  return Math.hypot(ax - bx, az - bz);
+}
+
+function talkToVillagerInWorld(id: VillagerId): void {
+  clearMovementInput();
+  const pos = sceneManager.getVillagerWorldPos(id);
+  faceTowards(pos.x, pos.z);
+  sceneManager.player.triggerInteractAnim();
+  sceneManager.cameraController.focusOn(pos, 5.6);
+  audio.playClick();
+  void hapticTap();
+  story.startVillagerConversation(id, state, () => {
+    sceneManager.cameraController.clearFocus();
+    saveGame(state);
+    sceneManager.syncState(state);
+    renderDialogueAndUi();
+  });
+  renderDialogueAndUi();
+}
+
+function handleInteract(target: InteractTarget | null): void {
+  if (!target || !state.started || story.isActive() || ui.isSheetOpen()) return;
+  audio.unlock();
+
+  switch (target.kind) {
+    case 'bed':
+      if (target.bedId !== undefined) {
+        interactWithBed(target.bedId);
+      }
+      return;
+    case 'villager':
+      if (target.villagerId) {
+        talkToVillagerInWorld(target.villagerId);
+      }
+      return;
+    case 'market':
+      clearMovementInput();
+      audio.playClick();
+      void hapticTap();
+      ui.openSheet('market', 'seeds');
+      renderUi();
+      return;
+    case 'workshop':
+      clearMovementInput();
+      audio.playClick();
+      void hapticTap();
+      ui.openSheet('build');
+      renderUi();
+      return;
+    case 'heart_tree':
+    case 'shrine':
+      inspectHeartTree();
+      return;
+    case 'mailbox':
+      clearMovementInput();
+      audio.playClick();
+      void hapticTap();
+      ui.openSheet('villagers', 'letters');
+      renderUi();
+      return;
+    case 'signpost': {
+      const sign = SIGNPOSTS.find((s) => s.id === target.signId);
+      if (!sign) return;
+      clearMovementInput();
+      faceTowards(sign.x, sign.z);
+      audio.playClick();
+      void hapticTap();
+      story.startSignpost(sign.title, sign.text, () => {
+        renderDialogueAndUi();
+      });
+      renderDialogueAndUi();
+      return;
+    }
+  }
+}
+
 function handleWorldTap(target: WorldTapTarget): void {
   if (!state.started || story.isActive() || ui.isSheetOpen()) return;
   audio.unlock();
+  const p = sceneManager.getPlayerPosition();
 
   if (target.type === 'market') {
-    audio.playClick();
-    ui.openSheet('market', 'seeds');
-    renderUi();
+    const spot = sceneManager.getVillagerWorldPos('sora');
+    if (distXZ(p.x, p.z, spot.x, spot.z) <= 6.8) {
+      clearMovementInput();
+      audio.playClick();
+      void hapticTap();
+      ui.openSheet('market', 'seeds');
+      renderUi();
+    } else {
+      ui.showToast("Walk east to Sora's Stall in Oakhaven Market Square!");
+    }
+    return;
+  }
+
+  if (target.type === 'workshop') {
+    const spot = sceneManager.getVillagerWorldPos('barnaby');
+    if (distXZ(p.x, p.z, spot.x, spot.z) <= 7.2) {
+      clearMovementInput();
+      audio.playClick();
+      void hapticTap();
+      ui.openSheet('build');
+      renderUi();
+    } else {
+      ui.showToast("Walk west to Barnaby's Timber Workshop!");
+    }
+    return;
+  }
+
+  if (target.type === 'heart_tree') {
+    const treePos = sceneManager.getHeartTreeFocusPos();
+    if (distXZ(p.x, p.z, treePos.x, treePos.z) <= 8.5) {
+      inspectHeartTree();
+    } else {
+      ui.showToast('Follow the north trail to the Ancient Heart-Tree & Pond!');
+    }
+    return;
+  }
+
+  if (target.type === 'mailbox') {
+    if (distXZ(p.x, p.z, MAILBOX_POS.x, MAILBOX_POS.z) <= 5.2) {
+      clearMovementInput();
+      audio.playClick();
+      void hapticTap();
+      ui.openSheet('villagers', 'letters');
+      renderUi();
+    } else {
+      ui.showToast('Walk over to the mailbox by your porch!');
+    }
     return;
   }
 
   if (target.type === 'villager') {
-    audio.playClick();
-    sceneManager.cameraController.focusOn(sceneManager.getVillagerWorldPos(target.villagerId), 10.2);
-    story.startVillagerConversation(target.villagerId, state, () => {
-      saveGame(state);
-      sceneManager.syncState(state);
-      renderUi();
-    });
-    renderUi();
+    const vPos = sceneManager.getVillagerWorldPos(target.villagerId);
+    if (distXZ(p.x, p.z, vPos.x, vPos.z) <= 5.2) {
+      talkToVillagerInWorld(target.villagerId);
+    } else {
+      ui.showToast(`Walk closer to chat with ${VILLAGERS[target.villagerId].name}!`);
+    }
     return;
   }
 
-  const bed = state.beds[target.bedId];
+  const bedPos = sceneManager.getBedWorldPos(target.bedId);
+  if (distXZ(p.x, p.z, bedPos.x, bedPos.z) <= 4.6) {
+    interactWithBed(target.bedId);
+  } else {
+    ui.showToast('Walk closer to tend this garden bed!');
+  }
+}
+
+function interactWithBed(bedId: number): void {
+  const bed = state.beds[bedId];
   if (!bed) return;
   const worldPos = sceneManager.getBedWorldPos(bed.id);
+  faceTowards(worldPos.x, worldPos.z);
+  sceneManager.player.triggerInteractAnim();
 
-  // Locked plot -> quick-unlock if affordable, otherwise open Build drawer
+  // Locked plot -> quick-unlock if affordable, otherwise open Barnaby's Workshop
   if (bed.state === 'locked') {
     const unlockedCount = state.beds.filter((b) => b.state !== 'locked').length;
     const cost = getBedUnlockCost(unlockedCount, state);
@@ -522,16 +852,17 @@ function handleWorldTap(target: WorldTapTarget): void {
       renderUi();
     } else {
       ui.showToast(`Need ${cost}c to build this raised bed.`);
+      clearMovementInput();
       ui.openSheet('build');
       renderUi();
     }
     return;
   }
 
-  // Dedicated compost tool
+  // Dedicated compost mode
   if (state.selectedTool === 'compost') {
     if (state.compost <= 0) {
-      ui.showToast('Out of compost — buy more in Build!');
+      ui.showToast("Out of compost — visit Barnaby's Workshop!");
       return;
     }
     if (bed.fertility >= 0.98) {
@@ -559,7 +890,7 @@ function handleWorldTap(target: WorldTapTarget): void {
     return;
   }
 
-  // Smart Contextual Tap (effortless mobile gardening loop!)
+  // Smart Contextual Action (Clear -> Till -> Plant -> Water -> Harvest)
   if (bed.state === 'overgrown') {
     bed.state = 'untilled';
     state.stats.weedsCleared += 1;
@@ -567,7 +898,7 @@ function handleWorldTap(target: WorldTapTarget): void {
     audio.playWeedClear();
     void hapticAction();
     if (state.stats.weedsCleared === 1) {
-      ui.showToast('Weeds cleared! Tap again to till the soil.');
+      ui.showToast('Weeds cleared! Interact again to till the soil.');
     }
   } else if (bed.state === 'untilled') {
     bed.state = 'tilled';
@@ -575,7 +906,7 @@ function handleWorldTap(target: WorldTapTarget): void {
     audio.playTill();
     void hapticAction();
     if (state.stats.totalHarvests === 0) {
-      ui.showToast('Soil tilled! Tap to tuck in your seeds.');
+      ui.showToast('Soil tilled! Interact to tuck in your seeds.');
     }
   } else if (bed.state === 'tilled') {
     ensureValidSelectedSeed();
@@ -590,11 +921,12 @@ function handleWorldTap(target: WorldTapTarget): void {
       audio.playPlant();
       void hapticTap();
       if (state.stats.totalHarvests === 0) {
-        ui.showToast(`Planted ${getCrop(seedId)?.name ?? seedId}! Tap to water.`);
+        ui.showToast(`Planted ${getCrop(seedId)?.name ?? seedId}! Interact to water.`);
       }
       ensureValidSelectedSeed();
     } else {
-      ui.showToast('Out of seeds — visit Sora’s Market stall!');
+      ui.showToast("Out of seeds — visit Sora's Market Stall!");
+      clearMovementInput();
       ui.openSheet('market', 'seeds');
     }
   } else if (bed.state === 'growing') {
@@ -679,27 +1011,263 @@ function harvestBed(bedId: number): void {
   bed.fertility = Math.max(0, bed.fertility - 0.25);
 }
 
-// 6. Boot OTA Updater + Initial Render
+// 6. Desktop Keyboard Controls & Touch Hint Detection
+const isTextInputFocused = (target: EventTarget | null): boolean => {
+  const el = target as HTMLElement | null;
+  if (!el) return false;
+  const tag = el.tagName;
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
+};
+
+let lastHintIsTouch =
+  Capacitor.isNativePlatform() ||
+  (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches);
+ui.setActiveControlHint(lastHintIsTouch);
+
+window.addEventListener(
+  'pointerdown',
+  (e) => {
+    if (e.pointerType === 'touch' && !lastHintIsTouch) {
+      lastHintIsTouch = true;
+      ui.setActiveControlHint(true);
+    }
+  },
+  { passive: true }
+);
+
+window.addEventListener('keydown', (e) => {
+  if (isTextInputFocused(e.target)) return;
+
+  const isMoveKey =
+    e.code === 'KeyW' ||
+    e.code === 'KeyA' ||
+    e.code === 'KeyS' ||
+    e.code === 'KeyD' ||
+    e.code === 'ArrowUp' ||
+    e.code === 'ArrowDown' ||
+    e.code === 'ArrowLeft' ||
+    e.code === 'ArrowRight';
+
+  if (isMoveKey || e.code === 'Space' || e.code === 'Tab') {
+    e.preventDefault();
+  }
+
+  if (isMoveKey && lastHintIsTouch) {
+    lastHintIsTouch = false;
+    ui.setActiveControlHint(false);
+  }
+
+  // Track held keys for continuous movement
+  if (isMoveKey || e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
+    keysHeld.add(e.code);
+  }
+
+  // Discrete action keys ignore auto-repeat
+  if (e.repeat) return;
+
+  // Title screen quick-start
+  if (!state.started) {
+    if (e.code === 'Enter' || e.code === 'Space') {
+      startGameFlow();
+    }
+    return;
+  }
+
+  // Active dialogue controls
+  if (story.isActive()) {
+    if (e.code === 'Space' || e.code === 'Enter' || e.code === 'KeyE') {
+      story.advance();
+      renderDialogueAndUi();
+      return;
+    }
+    if (e.code.startsWith('Digit')) {
+      const idx = Number(e.code.slice(5)) - 1;
+      const view = story.getView();
+      if (view && idx >= 0 && idx < view.choices.length) {
+        audio.playClick();
+        story.choose(idx);
+        renderDialogueAndUi();
+      }
+    }
+    return;
+  }
+
+  // Escape closes open sheet or opens Settings/Pause
+  if (e.code === 'Escape') {
+    if (ui.isSheetOpen()) {
+      ui.openSheet('none');
+      renderUi();
+    } else {
+      clearMovementInput();
+      audio.unlock();
+      audio.playClick();
+      ui.openSheet('settings');
+      renderUi();
+    }
+    return;
+  }
+
+  // Ignore world shortcuts while a modal sheet is open
+  if (ui.isSheetOpen()) return;
+
+  if (e.code === 'KeyE' || e.code === 'Space') {
+    handleInteract(currentInteractTarget);
+    return;
+  }
+
+  if (e.code === 'KeyC') {
+    toggleCompostMode();
+    return;
+  }
+
+  if (e.code === 'KeyQ' || e.code === 'Tab') {
+    cycleOwnedSeed();
+    return;
+  }
+
+  if (e.code.startsWith('Digit')) {
+    const idx = Number(e.code.slice(5)) - 1;
+    const owned = CROP_LIST.filter((c) => (state.seeds[c.id] ?? 0) > 0);
+    if (idx >= 0 && idx < owned.length) {
+      const chosen = owned[idx];
+      state.selectedSeed = chosen.id;
+      state.selectedTool = 'smart';
+      void hapticTap();
+      ui.showToast(`Selected ${chosen.name} (${state.seeds[chosen.id]})`);
+      saveGame(state);
+      renderUi();
+    }
+  }
+});
+
+window.addEventListener('keyup', (e) => {
+  keysHeld.delete(e.code);
+});
+
+window.addEventListener('blur', () => clearMovementInput());
+
+// 7. Boot OTA Updater + Initial Render
 void otaUpdater.initOnBoot();
-renderUi();
+renderDialogueAndUi();
 
 // Save on backgrounding/tab close (critical for mobile Android lifecycle)
 window.addEventListener('pagehide', () => saveGame(state));
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) saveGame(state);
+  if (document.hidden) {
+    clearMovementInput();
+    saveGame(state);
+  }
 });
 
-// 7. Main Simulation & 60 FPS Render Loop
+// 8. Main Simulation, Open-World Movement & 60 FPS Render Loop
 let prevTime = performance.now();
 let elapsed = 0;
 let autoSaveTimer = 0;
 let hudSyncTimer = 0;
+
+function updatePlayerMovement(dt: number): void {
+  const canMove = state.started && !story.isActive() && !ui.isSheetOpen();
+  if (!canMove) {
+    currentSpeed = 0;
+    return;
+  }
+
+  const keyRight =
+    (keysHeld.has('KeyD') || keysHeld.has('ArrowRight') ? 1 : 0) -
+    (keysHeld.has('KeyA') || keysHeld.has('ArrowLeft') ? 1 : 0);
+  const keyFwd =
+    (keysHeld.has('KeyW') || keysHeld.has('ArrowUp') ? 1 : 0) -
+    (keysHeld.has('KeyS') || keysHeld.has('ArrowDown') ? 1 : 0);
+
+  const isKeyMove = keyRight !== 0 || keyFwd !== 0;
+  const isSprinting = keysHeld.has('ShiftLeft') || keysHeld.has('ShiftRight');
+
+  let inX = stickX + keyRight;
+  let inY = stickY + keyFwd;
+  const rawMag = Math.hypot(inX, inY);
+
+  let targetSpeed = 0;
+  let moveX = 0;
+  let moveZ = 0;
+
+  if (rawMag > 0.04) {
+    const clampedMag = Math.min(1, rawMag);
+    inX /= rawMag;
+    inY /= rawMag;
+
+    // Camera-relative directions matching CameraController.getCameraYaw() contract
+    const camYaw = sceneManager.cameraController.getCameraYaw();
+    const fwdX = -Math.sin(camYaw);
+    const fwdZ = -Math.cos(camYaw);
+    const rightX = Math.cos(camYaw);
+    const rightZ = -Math.sin(camYaw);
+
+    moveX = rightX * inX + fwdX * inY;
+    moveZ = rightZ * inX + fwdZ * inY;
+    const moveMag = Math.hypot(moveX, moveZ) || 1;
+    moveX /= moveMag;
+    moveZ /= moveMag;
+
+    if (isKeyMove) {
+      targetSpeed = isSprinting ? SPRINT_SPEED : WALK_SPEED;
+    } else if (clampedMag > 0.85) {
+      const t = (clampedMag - 0.85) / 0.15;
+      targetSpeed = WALK_SPEED * 0.88 + (JOG_SPEED - WALK_SPEED * 0.88) * t;
+    } else {
+      targetSpeed = WALK_SPEED * clampedMag;
+    }
+  }
+
+  const accel = targetSpeed > currentSpeed ? 12 : 15;
+  currentSpeed += (targetSpeed - currentSpeed) * (1 - Math.exp(-accel * dt));
+  if (currentSpeed < 0.05 && targetSpeed === 0) currentSpeed = 0;
+
+  const pos = sceneManager.getPlayerPosition();
+  let yaw = sceneManager.player.yaw;
+
+  if (rawMag > 0.04) {
+    // PlayerCharacter local forward is +Z => world forward (sin(yaw), cos(yaw))
+    const targetYaw = Math.atan2(moveX, moveZ);
+    const turnRate = 1 - Math.exp(-14 * dt);
+    yaw += shortestAngleDiff(yaw, targetYaw) * turnRate;
+  }
+
+  if (currentSpeed > 0.01 && rawMag > 0.04) {
+    const nx = pos.x + moveX * currentSpeed * dt;
+    const nz = pos.z + moveZ * currentSpeed * dt;
+    const resolved = resolveCollisions(nx, nz, PLAYER_COLLIDER_RADIUS);
+    sceneManager.setPlayerPose(resolved.x, resolved.z, yaw);
+    state.player = { x: resolved.x, z: resolved.z, yaw };
+  } else if (rawMag > 0.04) {
+    sceneManager.setPlayerPose(pos.x, pos.z, yaw);
+    state.player = { x: pos.x, z: pos.z, yaw };
+  }
+
+  // Detect zone transitions while freely exploring
+  const newPos = sceneManager.getPlayerPosition();
+  const zone = getZoneAt(newPos.x, newPos.z);
+  const nextZoneId = zone?.id ?? null;
+  if (zone && zone.id !== lastZoneId) {
+    lastZoneId = zone.id;
+    currentZoneName = zone.name;
+    ui.showZoneBanner(zone.name);
+    audio.playZoneTransition();
+    renderUi();
+  } else if (nextZoneId !== lastZoneId) {
+    lastZoneId = nextZoneId;
+    currentZoneName = zone?.name ?? null;
+    renderUi();
+  }
+}
 
 function animate(now: number): void {
   requestAnimationFrame(animate);
   const dt = Math.min(0.05, (now - prevTime) / 1000);
   prevTime = now;
   elapsed += dt;
+
+  // Update player movement & zone transitions
+  updatePlayerMovement(dt);
 
   const events = tickSimulation(state, dt);
   if (events.rainStarted) {
@@ -716,11 +1284,12 @@ function animate(now: number): void {
     renderUi();
   }
   if (events.newSeason && !story.isActive()) {
+    clearMovementInput();
     story.startFestival(state.season, () => {
       saveGame(state);
-      renderUi();
+      renderDialogueAndUi();
     });
-    renderUi();
+    renderDialogueAndUi();
   }
   if (events.kikiWatered.length > 0) {
     const pos = sceneManager.getBedWorldPos(events.kikiWatered[0]);
@@ -738,29 +1307,54 @@ function animate(now: number): void {
     const changed = story.update(dt);
     const view = story.getView();
     if (changed && view) {
-      if (!view.isTyping) renderUi();
+      if (!view.isTyping) renderDialogueAndUi();
       else ui.updateDialogueTextOnly(view);
     }
   }
+
+  // Update proximity interaction target
+  const targetChanged = refreshInteractTarget();
 
   // Update procedural audio ambience
   audio.setAtmosphere(getTimePhase(state.timeOfDay), state.weather);
   audio.update(dt);
 
-  // Sync 3D beds & world props smoothly
+  // Sync 3D beds & world props and render frame
   sceneManager.syncState(state);
-  sceneManager.renderFrame(elapsed, dt, state);
+  const didFootstep = sceneManager.renderFrame(
+    dt,
+    elapsed,
+    state,
+    currentSpeed,
+    SPRINT_SPEED,
+    currentInteractTarget
+  );
 
-  // Periodic auto-save & badge refresh
+  // Footstep SFX + gentle dust puffs when walking
+  if (didFootstep && currentSpeed > 0.8 && state.started && !story.isActive() && !ui.isSheetOpen()) {
+    const p = sceneManager.getPlayerPosition();
+    audio.playFootstep(getSurfaceAt(p.x, p.z));
+    if (footstepCount++ % 2 === 0) {
+      sceneManager.emitFootstepDust();
+    }
+  }
+
+  // Refresh UI on target change or throttled ~4x/sec while actively exploring (never reset open sheet scroll)
+  hudSyncTimer += dt;
+  if (
+    targetChanged ||
+    events.cropsBecameReady.length > 0 ||
+    (hudSyncTimer >= 0.25 && state.started && !story.isActive() && !ui.isSheetOpen())
+  ) {
+    if (hudSyncTimer >= 0.25) hudSyncTimer = 0;
+    ui.renderAll(state, otaUpdater.snapshot, currentInteractTarget, currentZoneName);
+  }
+
+  // Periodic auto-save every 6s
   autoSaveTimer += dt;
   if (autoSaveTimer >= 6) {
     autoSaveTimer = 0;
     saveGame(state);
-  }
-  hudSyncTimer += dt;
-  if (hudSyncTimer >= 1.5 && events.cropsBecameReady.length > 0) {
-    hudSyncTimer = 0;
-    renderUi();
   }
 }
 

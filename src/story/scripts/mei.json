@@ -9,13 +9,13 @@
         "m1": {
           "speaker": "mei",
           "expression": "happy",
-          "text": "Oh! Look at your hands — already dusted with rich brown soil. That's how you know a garden trusts you.",
+          "text": "Oh, Rowan! Look at your hands — already dusted with rich brown soil. Even from here beside the Ancient Heart-Tree, I swear its lantern glow flickered warmer when you walked in.",
           "next": "m2"
         },
         "m2": {
           "speaker": "mei",
           "expression": "thoughtful",
-          "text": "Can I share a little botanist's secret? Plants love to whisper to their neighbors across wooden rails.",
+          "text": "Can I share what I've learned researching the valley's fading magic? Plants love to whisper to their neighbors across wooden rails — and the Heart-Tree listens.",
           "choices": [
             {
               "label": "Like hybrid cross-pollination?",
@@ -32,19 +32,19 @@
         "m3a": {
           "speaker": "mei",
           "expression": "surprised",
-          "text": "Yes! Try planting Meadow Berry right next to Cobalt Berry. When golden bees hum between them, you might discover a glowing Moonberry!",
+          "text": "Yes! Try planting Meadow Berry right next to Cobalt Berry. When golden bees hum between them, you might discover a glowing Moonberry — its pollen wakes the Heart-Tree's roots!",
           "next": "m4"
         },
         "m3b": {
           "speaker": "mei",
           "expression": "blush",
-          "text": "Heehee, I like to think they hum! Here's some leaf-mold compost — and try planting Sunbeam Bloom beside Calm Lavender someday.",
+          "text": "Heehee, I like to think they hum! Here's some glowing leaf-mold compost — and try planting Sunbeam Bloom beside Calm Lavender someday.",
           "next": "m4"
         },
         "m4": {
           "speaker": "mei",
           "expression": "proud",
-          "text": "I'll keep giving you a neighbor discount on my rare seed packets too. Take these Berry seeds to experiment!",
+          "text": "I'll ask Sora in Oakhaven Market Square to pass along a neighbor discount on my rare seed packets too. Take these Berry seeds to experiment!",
           "effects": { "seeds": { "strawberry": 2, "blueberry": 2 }, "hearts": { "mei": 30 } }
         }
       }
@@ -57,21 +57,21 @@
         "m1": {
           "speaker": "mei",
           "expression": "thoughtful",
-          "text": "I brought my old field journal out to the pond... I've been pressing petals from every season since I was tiny.",
+          "text": "I brought my old field journal out to the Heart-Tree Pond... I've been pressing petals from every season since I was tiny, sketching the slow dimming of the shrine's light.",
           "next": "m2"
         },
         "m2": {
           "speaker": "mei",
           "expression": "blush",
-          "text": "Lately, though, half the pages are full of notes about *your* garden. You make even plain Turnips feel radiant.",
+          "text": "Lately, though, half the pages are full of notes about *your* garden, Rowan. You make even plain Turnips shimmer like the old legends describe.",
           "choices": [
             {
-              "label": "Let's fill the Almanac together!",
+              "label": "Let's fill the Almanac and wake the tree!",
               "next": "m3",
               "effects": { "hearts": { "mei": 60 }, "seeds": { "lavender": 2, "sunflower": 2 } }
             },
             {
-              "label": "You're the real magic in this meadow.",
+              "label": "You're the real magic in this clearing.",
               "next": "m3",
               "effects": { "hearts": { "mei": 75 }, "seeds": { "lavender": 2 } }
             }
@@ -92,13 +92,13 @@
         "m1": {
           "speaker": "mei",
           "expression": "surprised",
-          "text": "Wait — hold completely still! There's a tiny golden speck of pollen right on the tip of your nose.",
+          "text": "Wait — hold completely still! There's a tiny golden speck of Heart-Tree pollen right on the tip of your nose.",
           "next": "m2"
         },
         "m2": {
           "speaker": "mei",
           "expression": "blush",
-          "text": "When twilight settles and the fireflies wake up, this whole homestead feels like a glass terrarium full of wishes.",
+          "text": "When twilight settles over the pond and the fireflies wake up, this clearing finally feels bright again instead of fading away.",
           "choices": [
             {
               "label": "Thank you for teaching me to slow down.",
@@ -110,7 +110,7 @@
         "m3": {
           "speaker": "mei",
           "expression": "proud",
-          "text": "And thank you for giving Cloverhollow its heartbeat back. If you ever start a New Season, carry a Moonberry paired with a Turnip — legend says it blooms into Starlight."
+          "text": "And thank you for giving Cloverhollow Valley its heartbeat back. If you ever start a New Season, carry a Moonberry paired with a Turnip — legend says it blooms into Starlight."
         }
       }
     },
@@ -122,13 +122,13 @@
         "m1": {
           "speaker": "mei",
           "expression": "happy",
-          "text": "I stitched a little pressed-leaf bookmark for you. Every time a new Year turns, I'll add another petal from your garden.",
+          "text": "I stitched a little pressed-leaf bookmark from the Ancient Heart-Tree for you. Every time a new Year turns, I'll add another petal from your homestead.",
           "next": "m2"
         },
         "m2": {
           "speaker": "mei",
           "expression": "blush",
-          "text": "No matter how many harvests pass, watching sprouts curl toward the morning sun with you is still my favorite chapter.",
+          "text": "The fading magic is finally turning warm and steady again, Rowan. Watching sprouts curl toward the morning sun with you is still my favorite chapter.",
           "effects": { "hearts": { "mei": 100 }, "seeds": { "moonberry": 1, "sunblossom": 1 }, "coins": 120 }
         }
       }

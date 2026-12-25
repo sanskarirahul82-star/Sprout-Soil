@@ -4,39 +4,39 @@ import type { DialogueScript } from './storyEngine';
 
 const OPENINGS: Record<VillagerId, string[]> = {
   mei: [
-    'The morning dew on the raised beds looked like tiny glass beads today.',
-    'I pressed another clover leaf in my journal while thinking of your garden.',
-    'The honeybees were humming a particularly cheerful tune near row one.',
+    'The morning dew on the homestead beds glowed softly beneath the Ancient Heart-Tree’s breeze.',
+    'I pressed another clover leaf in my journal while measuring the faint shimmer near the Heart-Tree roots.',
+    'The honeybees were humming a gentle tune all the way down from the north pond to row one.',
   ],
   barnaby: [
-    'The windmill sails caught a crisp breeze before breakfast this morning!',
-    'I sanded an extra peg for the fence while admiring how tidy your beds look.',
-    'Nothing beats a warm mug of cider after inspecting sturdy cedar woodwork.',
+    'My Timber Workshop west of your garden caught a crisp cedar breeze before breakfast!',
+    'I sanded an extra peg on my workbench while admiring how sturdy Rowan’s homestead beds look.',
+    'Nothing beats a warm mug of cider after framing cedar planks over at the workshop.',
   ],
   sora: [
-    'Two traveling bakers stopped by my awning asking about Cloverhollow produce!',
-    'The market ledger is buzzing today — keep an eye on those rising trend arrows.',
-    'A lantern-maker from the harbor sent compliments on your valley’s blossoms.',
+    'Two traveling bakers stopped by Oakhaven Market Square asking about Rowan’s produce!',
+    'The stall ledger is buzzing in Oakhaven today — stroll east whenever trend arrows climb.',
+    'A lantern-maker from the harbor sent compliments on Cloverhollow Valley’s glowing blossoms.',
   ],
   kiki: [
-    'I chased a pastel butterfly all the way from the pond to the wishing well!',
-    'Found the fluffiest moss cushion under the pine trees during my morning walk.',
-    'The frogs near the lily pads swore tonight will be wonderful for fireflies!',
+    'I chased a pastel butterfly all the way along the mossy trail from the Heart-Tree Pond!',
+    'Found the fluffiest moss cushion beside the little wooden footbridge this morning.',
+    'The frogs near the Heart-Tree Pond swore tonight will be wonderful for fireflies!',
   ],
 };
 
 const CLOSINGS: Record<VillagerId, string[]> = {
-  mei: ['May every sprout turn gently toward the light.', 'Always cheering for your next hybrid!'],
-  barnaby: ['Holler anytime you want another upgrade raised!', 'Keep up the grand work, neighbor.'],
-  sora: ['Swing by the stall for tea whenever you wish.', 'Here’s to golden coins and sunset chats.'],
-  kiki: ['Save me a peek at your prettiest bloom today!', 'High-five from the mossy trail!'],
+  mei: ['May the Heart-Tree glow brighter with every sprout you tend.', 'Always cheering for your next hybrid, Rowan!'],
+  barnaby: ['Walk west to the Timber Workshop anytime you want another upgrade raised!', 'Keep up the grand work, Rowan.'],
+  sora: ['Stroll over to my stall in Oakhaven Market Square for tea anytime.', 'Here’s to golden coins and sunset chats, Rowan.'],
+  kiki: ['Save me a peek at your prettiest bloom today!', 'High-five from the mossy Heart-Tree trail!'],
 };
 
 const SUBJECTS: Record<VillagerId, string[]> = {
-  mei: ['Notes From the Meadow', 'Pressed Petal Postcard', 'Pollen Forecast'],
-  barnaby: ['Sawdust & Sunshine', 'Windmill Tune-Up', 'Morning Cider Note'],
-  sora: ['Caravan Rumors', 'Tea & Market News', 'A Small Merchant Gift'],
-  kiki: ['Pond Frog Report!', 'Forager’s Pocket Find', 'Firefly Update!'],
+  mei: ['Notes From the Heart-Tree', 'Pressed Petal Postcard', 'Fading Glow Readings'],
+  barnaby: ['Timber Workshop Notes', 'Windmill Tune-Up', 'Morning Cider Note'],
+  sora: ['Oakhaven Caravan Rumors', 'Tea & Market News', 'A Small Merchant Gift'],
+  kiki: ['Heart-Tree Pond Report!', 'Forager’s Pocket Find', 'Firefly Trail Update!'],
 };
 
 /**
@@ -57,8 +57,8 @@ export function generateDailyLetter(state: GameState): LetterEntry {
 
   const progressLine =
     state.stats.hybridsDiscovered > 0
-      ? `Folks still whisper about the ${state.stats.hybridsDiscovered} rare hybrid${state.stats.hybridsDiscovered > 1 ? 's' : ''} you've coaxed into bloom!`
-      : `You've already gathered ${state.stats.totalHarvests} cozy harvests — Cloverhollow feels brighter every day.`;
+      ? `The Ancient Heart-Tree pulsed warmer after the ${state.stats.hybridsDiscovered} rare hybrid${state.stats.hybridsDiscovered > 1 ? 's' : ''} you coaxed into bloom, Rowan!`
+      : `You've already gathered ${state.stats.totalHarvests} cozy harvests — Cloverhollow Valley feels brighter every day.`;
 
   const giftRoll = Math.random();
   const reward: LetterEntry['reward'] =
@@ -92,28 +92,28 @@ export function generateEndlessChat(id: VillagerId, state: GameState): DialogueS
   const weatherNote =
     state.weather === 'rain'
       ? 'I love how glossy the tilled soil looks under the rain!'
-      : `Isn’t ${seasonLabel(state.season)} Day ${state.dayInSeason} of Year ${state.year} just dreamy?`;
+      : `Isn’t ${seasonLabel(state.season)} Day ${state.dayInSeason} of Year ${state.year} just dreamy, Rowan?`;
 
   const lines: Record<VillagerId, Array<{ expr: Expression; text: string }>> = {
     mei: [
-      { expr: 'happy', text: `${weatherNote} Have you tried pairing Meadow Berry beside Cobalt Berry lately?` },
-      { expr: 'thoughtful', text: `You’ve discovered ${state.discoveredCrops.length} crops in the Almanac so far! My notebook is practically bursting.` },
-      { expr: 'blush', text: `Dropping by just to admire the sprouts together makes my whole afternoon softer.` },
+      { expr: 'happy', text: `${weatherNote} The Heart-Tree’s bark hums softly whenever you pair Meadow Berry beside Cobalt Berry!` },
+      { expr: 'thoughtful', text: `You’ve recorded ${state.discoveredCrops.length} crops in the Almanac! Each new root seems to slow the valley’s fading magic.` },
+      { expr: 'blush', text: `Sharing a quiet moment by the Heart-Tree Pond with you makes my whole afternoon softer.` },
     ],
     barnaby: [
-      { expr: 'proud', text: `${weatherNote} Every bed you build makes this old valley ring with life again.` },
-      { expr: 'happy', text: state.greenhouseUnlocked ? `That Glass Greenhouse shines like a jewel in the morning sun, doesn’t it?` : `Whenever you’re ready for the Glass Greenhouse, just give me the word!` },
+      { expr: 'proud', text: `${weatherNote} Every bed we build at the homestead makes Cloverhollow Valley ring with life again.` },
+      { expr: 'happy', text: state.greenhouseUnlocked ? `That Glass Greenhouse shines like a jewel from my Timber Workshop porch, doesn’t it?` : `Stroll west to my Timber Workshop whenever you’re ready for the Glass Greenhouse!` },
       { expr: 'blush', text: `Here’s a fresh smile and a little boost to keep those tools swinging happy.` },
     ],
     sora: [
-      { expr: 'happy', text: `${weatherNote} The village market prices just refreshed — check for golden surge arrows!` },
-      { expr: 'proud', text: `With ${state.heirloomSeeds} Golden Heirloom Seed${state.heirloomSeeds === 1 ? '' : 's'}, traders from the coast are taking notice.` },
-      { expr: 'blush', text: `Always my favorite stop on the road, starlight.` },
+      { expr: 'happy', text: `${weatherNote} Oakhaven Market Square just posted fresh prices — step up to the stall counter for surge arrows!` },
+      { expr: 'proud', text: `With ${state.heirloomSeeds} Golden Heirloom Seed${state.heirloomSeeds === 1 ? '' : 's'}, traders from the coast are whispering about Rowan.` },
+      { expr: 'blush', text: `Always my favorite regular in Oakhaven, starlight.` },
     ],
     kiki: [
-      { expr: 'surprised', text: `${weatherNote} I saw two butterflies racing over the wishing well just now!` },
+      { expr: 'surprised', text: `${weatherNote} I saw two butterflies racing along the mossy trail to the Heart-Tree Pond just now!` },
       { expr: 'happy', text: `Keep up the cozy work! ${state.villagers.kiki.hearts >= 2 ? 'I’ll sneak water to any thirsty plot I spot!' : 'Let’s hang out more and I’ll help water dry beds!'}` },
-      { expr: 'blush', text: `Want to make a wish when the fireflies come out tonight?` },
+      { expr: 'blush', text: `Want to watch the fireflies wake up beside the Heart-Tree tonight?` },
     ],
   };
 
@@ -152,12 +152,12 @@ export function generateEndlessChat(id: VillagerId, state: GameState): DialogueS
         expression: 'blush',
         text:
           id === 'mei'
-            ? 'Secret? Sunflower next to Lavender births iridescent Sunblossom seeds!'
+            ? 'Secret? Sunflower next to Lavender births Sunblossom seeds — the Heart-Tree glows brightest near rare blooms!'
             : id === 'barnaby'
-              ? 'Secret? Copper Sprinklers water their own bed AND all four touching neighbors.'
+              ? 'Secret? Copper Sprinklers from my Timber Workshop water their own bed AND all four touching neighbors.'
               : id === 'sora'
-                ? 'Secret? Neighbor Bulk Contracts always beat regular stall prices — I tucked 15 coins in your tip jar!'
-                : 'Secret? I hid an extra scoop of fluffy forest compost in your apron pocket!',
+                ? 'Secret? Oakhaven Bulk Contracts always beat regular stall prices — I tucked 15 coins in your tip jar!'
+                : 'Secret? I hid an extra scoop of fluffy Heart-Tree moss compost in your backpack!',
       },
     },
   };

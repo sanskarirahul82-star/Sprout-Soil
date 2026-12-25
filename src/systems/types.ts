@@ -5,6 +5,13 @@ export type VillagerId = 'mei' | 'barnaby' | 'sora' | 'kiki';
 export type Expression = 'happy' | 'blush' | 'surprised' | 'thoughtful' | 'proud';
 export type ToolId = 'smart' | 'water' | 'plant' | 'compost' | 'harvest';
 export type BedState = 'locked' | 'overgrown' | 'untilled' | 'tilled' | 'growing' | 'ready';
+export type ZoneId = 'homestead' | 'market' | 'workshop' | 'heart_tree';
+
+export interface PlayerState {
+  x: number;
+  z: number;
+  yaw: number;
+}
 
 export interface CropDefinition {
   id: string;
@@ -164,6 +171,7 @@ export interface GameState {
   cosmetics: CosmeticUpgrades;
   stats: GameStats;
   settings: GameSettings;
+  player?: PlayerState;
 }
 
 export interface WorldSnapshot {

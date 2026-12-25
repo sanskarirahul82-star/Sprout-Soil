@@ -123,6 +123,7 @@ export function createInitialState(): GameState {
       highQuality: true,
       timeSpeed: 'cozy',
     },
+    player: { x: 0, z: 5.8, yaw: Math.PI },
   };
 
   base.market = rollDailyMarket(base);
@@ -133,6 +134,18 @@ export function createInitialState(): GameState {
 export function hydrateState(saved: Partial<GameState> | null): GameState {
   const fresh = createInitialState();
   if (!saved) return fresh;
+
+  const sp = saved.player;
+  const player =
+    sp &&
+    typeof sp.x === 'number' &&
+    Number.isFinite(sp.x) &&
+    typeof sp.z === 'number' &&
+    Number.isFinite(sp.z) &&
+    typeof sp.yaw === 'number' &&
+    Number.isFinite(sp.yaw)
+      ? { x: sp.x, z: sp.z, yaw: sp.yaw }
+      : { ...fresh.player! };
 
   const merged: GameState = {
     ...fresh,
@@ -166,6 +179,7 @@ export function hydrateState(saved: Partial<GameState> | null): GameState {
     settings: { ...fresh.settings, ...(saved.settings ?? {}) },
     market: saved.market && Object.keys(saved.market).length > 0 ? saved.market : fresh.market,
     contracts: Array.isArray(saved.contracts) && saved.contracts.length > 0 ? saved.contracts : fresh.contracts,
+    player,
   };
   return merged;
 }
