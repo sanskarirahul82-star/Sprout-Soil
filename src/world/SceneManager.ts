@@ -71,8 +71,10 @@ export class SceneManager {
       antialias: true,
       powerPreference: 'high-performance',
     });
+    const initW = Math.max(1, window.innerWidth || canvas.clientWidth || 1280);
+    const initH = Math.max(1, window.innerHeight || canvas.clientHeight || 720);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO));
-    this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.renderer.setSize(initW, initH);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.04;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -80,7 +82,7 @@ export class SceneManager {
 
     this.scene = new THREE.Scene();
     // Far plane exceeds the 320m sky dome radius so expanded valley hills never clip
-    this.camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.25, 480);
+    this.camera = new THREE.PerspectiveCamera(45, initW / initH, 0.25, 480);
 
     // Direct shadowless forward rendering (no EffectComposer/bloom/shadow maps) for locked 60 FPS on mobile
     this.skyWeather = new SkyWeatherSystem(this.scene);
@@ -158,8 +160,13 @@ export class SceneManager {
   }
 
   public setPlayerPose(x: number, z: number, yaw: number, jumpHeight = 0): void {
-    const y = getTerrainHeight(x, z);
-    this.player.setPose(x, y, z, yaw, jumpHeight);
+    const sx = Number.isFinite(x) ? x : PLAYER_SPAWN.x;
+    const sz = Number.isFinite(z) ? z : PLAYER_SPAWN.z;
+    const syaw = Number.isFinite(yaw) ? yaw : this.player.yaw;
+    const sjump = Number.isFinite(jumpHeight) ? Math.max(0, jumpHeight) : 0;
+    const rawY = getTerrainHeight(sx, sz);
+    const y = Number.isFinite(rawY) ? rawY : 0;
+    this.player.setPose(sx, y, sz, syaw, sjump);
     this.cameraController.setFollowTarget(this.player.position, this.player.yaw);
     this.skyWeather.setFocusPosition(this.player.position);
   }
@@ -272,8 +279,8 @@ export class SceneManager {
   }
 
   private handleResize = (): void => {
-    const w = window.innerWidth;
-    const h = window.innerHeight;
+    const w = Math.max(1, window.innerWidth || this.renderer.domElement.clientWidth || 1);
+    const h = Math.max(1, window.innerHeight || this.renderer.domElement.clientHeight || 1);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);

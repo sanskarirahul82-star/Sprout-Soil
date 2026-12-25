@@ -2969,14 +2969,16 @@ export class TerrainAndProps {
     const grassMat = new THREE.ShaderMaterial({
       uniforms: {
         uTime: { value: 0 },
+        uWindMult: { value: 1.0 },
         uColorA: { value: new THREE.Color(SEASON_PALETTES.spring.bladeA) },
         uColorB: { value: new THREE.Color(SEASON_PALETTES.spring.bladeB) },
         uFogColor: { value: new THREE.Color(SEASON_PALETTES.spring.fogMorning) },
-        uFogDensity: { value: 0.0052 },
+        uFogDensity: { value: 0.0040 },
         uLightMult: { value: 1.0 },
       },
       vertexShader: /* glsl */ `
         uniform float uTime;
+        uniform float uWindMult;
         varying float vH;
         varying float vFogDepth;
         void main() {
@@ -2985,7 +2987,7 @@ export class TerrainAndProps {
           vec3 pos = position;
           float gust = sin(uTime * 1.7 + worldBase.x * 0.28 + worldBase.z * 0.24)
             + sin(uTime * 2.9 + worldBase.x * 0.8) * 0.25;
-          float sway = gust * 0.095 * vH * vH;
+          float sway = gust * 0.095 * uWindMult * vH * vH;
           pos.x += sway;
           pos.z += sway * 0.45;
           vec4 mvPos = viewMatrix * modelMatrix * instanceMatrix * vec4(pos, 1.0);
@@ -3139,7 +3141,7 @@ export class TerrainAndProps {
     else if (isDrizzle) this.fogColorScratch.lerp(this.rainFogTint, 0.32);
     else if (isMist) this.fogColorScratch.lerp(new THREE.Color('#dbe6e8'), 0.48);
     this.grassMat.uniforms.uFogColor.value.copy(this.fogColorScratch);
-    this.grassMat.uniforms.uFogDensity.value = isRain
+    const grassFogDensity = isRain
       ? 0.0095
       : isMist
       ? 0.0115
@@ -3149,6 +3151,9 @@ export class TerrainAndProps {
       ? 0.0054
       : phase === 'golden'
       ? 0.0044
+      : 0.0040;
+    this.grassMat.uniforms.uFogDensity.value = Number.isFinite(grassFogDensity)
+      ? THREE.MathUtils.clamp(grassFogDensity, 0, 0.02)
       : 0.0040;
     this.grassMat.uniforms.uLightMult.value =
       THREE.MathUtils.lerp(1.0, 0.54, nightGlow) * (isRain ? 0.84 : isDrizzle ? 0.92 : isMist ? 0.94 : 1.0);

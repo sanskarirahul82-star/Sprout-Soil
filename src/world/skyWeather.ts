@@ -923,8 +923,10 @@ export class SkyWeatherSystem {
 
   /** Updates the focus point (Rowan's position) so lighting, sky, and weather follow smoothly. */
   public setFocusPosition(pos: THREE.Vector3): void {
-    this.focusPos.set(pos.x, 0, pos.z);
-    this.skyDome.position.set(pos.x, 0, pos.z);
+    const fx = Number.isFinite(pos.x) ? pos.x : PLAYER_SPAWN.x;
+    const fz = Number.isFinite(pos.z) ? pos.z : PLAYER_SPAWN.z;
+    this.focusPos.set(fx, 0, fz);
+    this.skyDome.position.set(fx, 0, fz);
   }
 
   /** Returns smooth 0..1 dusk/night glow intensity for lanterns, windows, and shrines. */
@@ -952,35 +954,39 @@ export class SkyWeatherSystem {
     season: SeasonId,
     auroraFireflies: boolean
   ): void {
+    const safeTime = Number.isFinite(timeOfDay) ? THREE.MathUtils.clamp(timeOfDay, 0, 1) : 0.12;
+    const safeDt = Number.isFinite(dt) ? Math.max(0, dt) : 0.016;
+    const safeElapsed = Number.isFinite(elapsed) ? elapsed : 0;
+
     // 5-stage smooth diurnal blend: Morning -> Noon -> Golden Hour -> Dusk -> Starry Night
-    if (timeOfDay < 0.22) {
-      lerpPalette(SKY_PALETTES.morning, SKY_PALETTES.noon, smoothStep(timeOfDay / 0.22), this.blended);
-    } else if (timeOfDay < 0.45) {
+    if (safeTime < 0.22) {
+      lerpPalette(SKY_PALETTES.morning, SKY_PALETTES.noon, smoothStep(safeTime / 0.22), this.blended);
+    } else if (safeTime < 0.45) {
       lerpPalette(
         SKY_PALETTES.noon,
         SKY_PALETTES.golden,
-        smoothStep((timeOfDay - 0.22) / 0.23),
+        smoothStep((safeTime - 0.22) / 0.23),
         this.blended
       );
-    } else if (timeOfDay < 0.68) {
+    } else if (safeTime < 0.68) {
       lerpPalette(
         SKY_PALETTES.golden,
         SKY_PALETTES.dusk,
-        smoothStep((timeOfDay - 0.45) / 0.23),
+        smoothStep((safeTime - 0.45) / 0.23),
         this.blended
       );
-    } else if (timeOfDay < 0.84) {
+    } else if (safeTime < 0.84) {
       lerpPalette(
         SKY_PALETTES.dusk,
         SKY_PALETTES.night,
-        smoothStep((timeOfDay - 0.68) / 0.16),
+        smoothStep((safeTime - 0.68) / 0.16),
         this.blended
       );
     } else {
       lerpPalette(
         SKY_PALETTES.night,
         SKY_PALETTES.morning,
-        smoothStep((timeOfDay - 0.84) / 0.16),
+        smoothStep((safeTime - 0.84) / 0.16),
         this.blended
       );
     }
@@ -1024,12 +1030,12 @@ export class SkyWeatherSystem {
     const windMult = isBreezy ? 2.0 : isRain ? 1.6 : isDrizzle ? 1.2 : isMist ? 0.65 : 1.0;
 
     // Sun & Moon sky vectors
-    const sunAngle = (timeOfDay + 0.04) * Math.PI * 1.18;
+    const sunAngle = (safeTime + 0.04) * Math.PI * 1.18;
     const sunX = Math.cos(sunAngle) * 0.96;
     const sunY = Math.max(-0.08, Math.sin(sunAngle) * 0.78 + 0.2);
     const sunZ = -0.68;
     this.skySunDir.set(sunX, sunY, sunZ).normalize();
-    this.skyMoonDir.set(-0.34, 0.52 + Math.sin(timeOfDay * Math.PI * 2) * 0.08, -0.76).normalize();
+    this.skyMoonDir.set(-0.34, 0.52 + Math.sin(safeTime * Math.PI * 2) * 0.08, -0.76).normalize();
 
     const su = this.skyMat.uniforms;
     su.uZenith.value.copy(this.blended.zenith);
@@ -1045,10 +1051,13 @@ export class SkyWeatherSystem {
     su.uStars.value = this.blended.stars;
     su.uNightGlow.value = this.blended.nightGlow;
     su.uRain.value = rainMix;
-    su.uTime.value = elapsed;
+    su.uTime.value = safeElapsed;
 
     this.fogRef.color.copy(this.blended.fog);
-    this.fogRef.density = this.blended.fogDensity;
+    this.fogRef.density = Number.isFinite(this.blended.fogDensity)
+      ? THREE.MathUtils.clamp(this.blended.fogDensity, 0, 0.02)
+      : 0.0038;
+    void safeDt;
 
     this.sunLight.color.copy(this.blended.sunColor);
     this.sunLight.intensity = this.blended.sunIntensity;

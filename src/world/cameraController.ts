@@ -132,8 +132,13 @@ export class CameraController {
   }
 
   public setFollowTarget(pos: THREE.Vector3, playerYaw: number): void {
-    this.followPos.copy(pos);
-    this.playerYaw = playerYaw;
+    const fx = Number.isFinite(pos.x) ? pos.x : this.followPos.x;
+    const fy = Number.isFinite(pos.y) ? pos.y : this.followPos.y;
+    const fz = Number.isFinite(pos.z) ? pos.z : this.followPos.z;
+    this.followPos.set(fx, fy, fz);
+    if (Number.isFinite(playerYaw)) {
+      this.playerYaw = playerYaw;
+    }
     this.hasFollowTarget = true;
   }
 
@@ -343,28 +348,46 @@ export class CameraController {
   }
 
   private syncCameraTransform(effectiveDist: number): void {
-    const cosP = Math.cos(this.pitch);
-    const sinP = Math.sin(this.pitch);
-    const camX = this.target.x + effectiveDist * cosP * Math.sin(this.theta);
-    const rawCamY = this.target.y + effectiveDist * sinP;
-    const camZ = this.target.z + effectiveDist * cosP * Math.cos(this.theta);
+    const safeDist = Number.isFinite(effectiveDist) && effectiveDist > 0.1 ? effectiveDist : DEFAULT_DIST;
+    const safeTheta = Number.isFinite(this.theta) ? this.theta : 0;
+    const safePitch = Number.isFinite(this.pitch)
+      ? THREE.MathUtils.clamp(this.pitch, MIN_PITCH, MAX_PITCH)
+      : DEFAULT_PITCH;
+    const tx = Number.isFinite(this.target.x) ? this.target.x : 0;
+    const ty = Number.isFinite(this.target.y) ? this.target.y : TARGET_HEIGHT_OFFSET;
+    const tz = Number.isFinite(this.target.z) ? this.target.z : 0;
+    this.target.set(tx, ty, tz);
+
+    const cosP = Math.cos(safePitch);
+    const sinP = Math.sin(safePitch);
+    const camX = tx + safeDist * cosP * Math.sin(safeTheta);
+    const rawCamY = ty + safeDist * sinP;
+    const camZ = tz + safeDist * cosP * Math.cos(safeTheta);
 
     // Keep camera safely above terrain & hills while preserving requested upward look angle
-    const minGroundY = getTerrainHeight(camX, camZ) + MIN_GROUND_CLEARANCE;
-    let camY = rawCamY;
+    const groundY = getTerrainHeight(camX, camZ);
+    const minGroundY = (Number.isFinite(groundY) ? groundY : 0) + MIN_GROUND_CLEARANCE;
+    let camY = Number.isFinite(rawCamY) ? rawCamY : minGroundY + 2;
     let lookDeficit = 0;
     if (camY < minGroundY) {
       lookDeficit = minGroundY - camY;
       camY = minGroundY;
     }
 
-    this.lookTarget.set(this.target.x, this.target.y + lookDeficit, this.target.z);
-    this.camera.position.set(camX, camY, camZ);
-    this.camera.lookAt(this.lookTarget);
+    if (
+      Number.isFinite(camX) &&
+      Number.isFinite(camY) &&
+      Number.isFinite(camZ) &&
+      Number.isFinite(lookDeficit)
+    ) {
+      this.lookTarget.set(tx, ty + lookDeficit, tz);
+      this.camera.position.set(camX, camY, camZ);
+      this.camera.lookAt(this.lookTarget);
+    }
   }
 
   public update(dt: number): void {
-    const safeDt = Math.min(dt, 0.08);
+    const safeDt = Number.isFinite(dt) ? Math.min(Math.max(dt, 0), 0.08) : 0.016;
 
     if (this.titleMode) {
       // Sweeping scenic panorama showcasing Homestead beds, farmhouse & distant Heart-Tree
