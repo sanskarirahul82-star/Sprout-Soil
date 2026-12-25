@@ -30,7 +30,11 @@ export type WorldTapTarget =
   | { type: 'mailbox' };
 
 const HEART_THRESHOLDS = [1, 2, 3, 5];
-const MAX_PIXEL_RATIO = 1.25;
+const IS_MOBILE =
+  typeof window !== 'undefined' &&
+  (window.matchMedia?.('(pointer: coarse)').matches ||
+    /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || ''));
+const MAX_PIXEL_RATIO = IS_MOBILE ? 1.0 : 1.25;
 
 export class SceneManager {
   public readonly renderer: THREE.WebGLRenderer;
@@ -153,7 +157,8 @@ export class SceneManager {
   }
 
   public setQuality(high: boolean): void {
-    const dpr = Math.min(window.devicePixelRatio || 1, high ? MAX_PIXEL_RATIO : 1.0);
+    const cap = IS_MOBILE ? 1.0 : high ? MAX_PIXEL_RATIO : 1.0;
+    const dpr = Math.min(window.devicePixelRatio || 1, cap);
     this.renderer.setPixelRatio(dpr);
     this.renderer.shadowMap.enabled = false;
     this.skyWeather.setQuality(high);

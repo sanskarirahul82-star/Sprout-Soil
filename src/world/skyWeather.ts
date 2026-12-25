@@ -77,40 +77,40 @@ const SKY_PALETTES: Record<SkyStageKey, Palette> = {
     nightGlow: 0.0,
   },
   golden: {
-    zenith: new THREE.Color('#3c6db5'),
-    midSky: new THREE.Color('#a396c4'),
-    horizon: new THREE.Color('#ffc478'),
-    fog: new THREE.Color('#f0d4aa'),
-    fogDensity: 0.0042,
-    sunColor: new THREE.Color('#ffc46b'),
-    sunIntensity: 2.5,
-    sunGlowColor: new THREE.Color('#ffab4f'),
-    sunGlowStrength: 0.85,
-    hemiSky: new THREE.Color('#ffdca3'),
-    hemiGround: new THREE.Color('#877149'),
-    hemiIntensity: 1.24,
-    cloudTop: new THREE.Color('#fff0cf'),
-    cloudShadow: new THREE.Color('#c48e82'),
-    cloudRim: new THREE.Color('#ffb869'),
+    zenith: new THREE.Color('#4d7ab8'),
+    midSky: new THREE.Color('#b0a0c4'),
+    horizon: new THREE.Color('#ffdfb0'),
+    fog: new THREE.Color('#f0dfc0'),
+    fogDensity: 0.0040,
+    sunColor: new THREE.Color('#ffe6bc'),
+    sunIntensity: 2.35,
+    sunGlowColor: new THREE.Color('#ffd08a'),
+    sunGlowStrength: 0.68,
+    hemiSky: new THREE.Color('#ffe9c7'),
+    hemiGround: new THREE.Color('#8f7f5c'),
+    hemiIntensity: 1.28,
+    cloudTop: new THREE.Color('#fff5df'),
+    cloudShadow: new THREE.Color('#c8a298'),
+    cloudRim: new THREE.Color('#ffcf96'),
     stars: 0.06,
     nightGlow: 0.18,
   },
   dusk: {
-    zenith: new THREE.Color('#2c2e6b'),
-    midSky: new THREE.Color('#7c528c'),
-    horizon: new THREE.Color('#ff8e6b'),
-    fog: new THREE.Color('#cf8e84'),
-    fogDensity: 0.005,
-    sunColor: new THREE.Color('#ff8a63'),
-    sunIntensity: 1.72,
-    sunGlowColor: new THREE.Color('#ff7252'),
-    sunGlowStrength: 0.92,
-    hemiSky: new THREE.Color('#e39ab0'),
-    hemiGround: new THREE.Color('#5a4b5c'),
-    hemiIntensity: 0.98,
-    cloudTop: new THREE.Color('#ffd2ba'),
-    cloudShadow: new THREE.Color('#6b4f78'),
-    cloudRim: new THREE.Color('#ff8c66'),
+    zenith: new THREE.Color('#343970'),
+    midSky: new THREE.Color('#846094'),
+    horizon: new THREE.Color('#f2b294'),
+    fog: new THREE.Color('#d1a69b'),
+    fogDensity: 0.0048,
+    sunColor: new THREE.Color('#f5cdb3'),
+    sunIntensity: 1.65,
+    sunGlowColor: new THREE.Color('#f5b08c'),
+    sunGlowStrength: 0.72,
+    hemiSky: new THREE.Color('#dec2cc'),
+    hemiGround: new THREE.Color('#635868'),
+    hemiIntensity: 1.05,
+    cloudTop: new THREE.Color('#fce0d2'),
+    cloudShadow: new THREE.Color('#745e82'),
+    cloudRim: new THREE.Color('#f2b494'),
     stars: 0.55,
     nightGlow: 0.8,
   },
@@ -492,6 +492,8 @@ export class SkyWeatherSystem {
     nightGlow: 0,
   };
   private readonly rainFogTint = new THREE.Color('#8094a3');
+  private readonly rainCloudShadowTint = new THREE.Color('#5a6b7a');
+  private readonly mistFogTint = new THREE.Color('#dbe6e8');
   private readonly winterHorizonTint = new THREE.Color('#e6f1ff');
   private readonly winterFogTint = new THREE.Color('#dae7f5');
   private readonly fogRef: THREE.FogExp2;
@@ -1002,7 +1004,7 @@ export class SkyWeatherSystem {
       this.blended.horizon.lerp(this.rainFogTint, 0.56);
       this.blended.fog.lerp(this.rainFogTint, 0.56);
       this.blended.cloudTop.lerp(this.rainFogTint, 0.52);
-      this.blended.cloudShadow.lerp(new THREE.Color('#5a6b7a'), 0.45);
+      this.blended.cloudShadow.lerp(this.rainCloudShadowTint, 0.45);
       this.blended.cloudRim.lerp(this.rainFogTint, 0.55);
       this.blended.sunIntensity *= 0.62;
       this.blended.sunGlowStrength *= 0.22;
@@ -1016,10 +1018,9 @@ export class SkyWeatherSystem {
       this.blended.sunGlowStrength *= 0.5;
       this.blended.fogDensity = 0.0066;
     } else if (isMist) {
-      const mistCol = new THREE.Color('#dbe6e8');
-      this.blended.horizon.lerp(mistCol, 0.62);
-      this.blended.midSky.lerp(mistCol, 0.32);
-      this.blended.fog.lerp(mistCol, 0.58);
+      this.blended.horizon.lerp(this.mistFogTint, 0.62);
+      this.blended.midSky.lerp(this.mistFogTint, 0.32);
+      this.blended.fog.lerp(this.mistFogTint, 0.58);
       this.blended.sunIntensity *= 0.84;
       this.blended.fogDensity = 0.0115;
     } else if (season === 'winter') {
@@ -1059,7 +1060,12 @@ export class SkyWeatherSystem {
       : 0.0038;
     void safeDt;
 
-    this.sunLight.color.copy(this.blended.sunColor);
+    // Clamp directional light chroma so sunset/Golden Hour warmth never turns character skin red
+    this.sunLight.color.setRGB(
+      Math.min(1.0, this.blended.sunColor.r),
+      Math.max(this.blended.sunColor.g, this.blended.sunColor.r * 0.78),
+      Math.max(this.blended.sunColor.b, this.blended.sunColor.r * 0.62)
+    );
     this.sunLight.intensity = this.blended.sunIntensity;
     this.hemiLight.color.copy(this.blended.hemiSky);
     this.hemiLight.groundColor.copy(this.blended.hemiGround);

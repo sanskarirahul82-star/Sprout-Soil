@@ -275,7 +275,7 @@ export class InteractionSystem {
     this.skirtMat = new THREE.MeshBasicMaterial({
       color: HIGHLIGHT_COLORS.default,
       transparent: true,
-      opacity: 0.22,
+      opacity: 0.0,
       side: THREE.DoubleSide,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
@@ -286,6 +286,7 @@ export class InteractionSystem {
       this.skirtMat
     );
     this.glowSkirt.position.y = 0.2;
+    this.glowSkirt.visible = false;
     this.indicatorGroup.add(this.glowSkirt);
 
     this.petalMat = new THREE.MeshBasicMaterial({

@@ -585,15 +585,15 @@ export class LivingWorldSystem {
       opacity: 0,
       depthWrite: false,
       polygonOffset: true,
-      polygonOffsetFactor: -2,
-      polygonOffsetUnits: -3,
+      polygonOffsetFactor: -3,
+      polygonOffsetUnits: -5,
     });
     for (let i = 0; i < ROAD_PUDDLES.length; i++) {
       const p = ROAD_PUDDLES[i];
       const mesh = new THREE.Mesh(geo, mat);
       mesh.rotation.x = -Math.PI / 2;
       mesh.rotation.z = p.rotY;
-      mesh.position.set(p.x, getTerrainHeight(p.x, p.z) + 0.029, p.z);
+      mesh.position.set(p.x, getTerrainHeight(p.x, p.z) + 0.048, p.z);
       mesh.scale.set(p.rx, p.rz, 1);
       this.puddleGroup.add(mesh);
     }

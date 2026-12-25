@@ -342,11 +342,11 @@ export function buildFallbackHumanoidRig(style: FallbackHumanoidStyle): Fallback
     return m;
   };
 
-  const skinMat = trackMat(createFlatToonMaterial(style.skin, { rimStrength: 0.26, rimColor: '#fff0d6' }));
-  const hairMat = trackMat(createFlatToonMaterial(style.hair, { rimStrength: 0.2, rimColor: style.rimColor ?? '#ffe6c4' }));
-  const outfitMat = trackMat(createFlatToonMaterial(style.outfit, { rimStrength: 0.26, rimColor: style.rimColor ?? '#ffe8c2' }));
-  const accentMat = trackMat(createFlatToonMaterial(style.accent, { rimStrength: 0.2 }));
-  const trouserMat = trackMat(createFlatToonMaterial(style.trousers, { rimStrength: 0.16 }));
+  const skinMat = trackMat(createFlatToonMaterial(style.skin, { rimStrength: 0 }));
+  const hairMat = trackMat(createFlatToonMaterial(style.hair, { rimStrength: 0 }));
+  const outfitMat = trackMat(createFlatToonMaterial(style.outfit, { rimStrength: 0 }));
+  const accentMat = trackMat(createFlatToonMaterial(style.accent, { rimStrength: 0 }));
+  const trouserMat = trackMat(createFlatToonMaterial(style.trousers, { rimStrength: 0 }));
   const bootMat = trackMat(createFlatToonMaterial(style.boots));
   const eyeMat = trackMat(new THREE.MeshBasicMaterial({ color: '#2b201c' }));
   const glintMat = trackMat(new THREE.MeshBasicMaterial({ color: '#ffffff' }));

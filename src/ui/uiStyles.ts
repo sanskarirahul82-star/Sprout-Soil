@@ -1906,11 +1906,14 @@ const OVERHAUL_CSS = /* css */ `
     height: 26px;
     top: calc(48px + var(--safe-top));
   }
-  .zone-banner-wrap {
+  .ss-hud-zone-badge {
     top: calc(80px + var(--safe-top));
   }
+  .zone-banner-wrap {
+    top: calc(112px + var(--safe-top));
+  }
   .toast-stack {
-    top: calc(80px + var(--safe-top));
+    top: calc(112px + var(--safe-top));
   }
   .ss-action-btn {
     width: 48px;
