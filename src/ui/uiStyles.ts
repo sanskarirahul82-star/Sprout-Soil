@@ -1925,6 +1925,336 @@ const OVERHAUL_CSS = /* css */ `
   align-items: center;
   justify-content: center;
 }
+
+/* ============================================================
+   Phase 3A: Romance & Story Systems
+   ============================================================ */
+.ss-hud-subrow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ss-mei-heart-pill {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(255, 245, 248, 0.94);
+  border: 2px solid #d97894;
+  box-shadow: 0 2px 0 rgba(128, 48, 72, 0.24), 0 4px 10px rgba(34, 20, 10, 0.16);
+  color: #8f2d4b;
+  font-family: var(--font-body);
+  font-size: 0.7rem;
+  font-weight: 800;
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+
+.ss-mei-heart-pill:active {
+  transform: scale(0.95);
+}
+
+.ss-mei-heart-icon {
+  color: #e3537c;
+  font-size: 0.78rem;
+  line-height: 1;
+}
+
+.ss-mei-heart-label {
+  white-space: nowrap;
+}
+
+.ss-mei-heart-bar {
+  width: 34px;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(217, 120, 148, 0.24);
+  overflow: hidden;
+  display: inline-block;
+}
+
+.ss-mei-heart-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #ef7c9c, #d9416c);
+}
+
+.ss-mei-gift-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #e3537c;
+  box-shadow: 0 0 0 2px rgba(227, 83, 124, 0.25);
+}
+
+/* Dialogue Box Log & Gift Controls */
+.vn-box-actions {
+  position: absolute;
+  top: -16px;
+  right: 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  z-index: 4;
+}
+
+.vn-mini-btn {
+  padding: 4px 10px;
+  min-height: 28px;
+  border-radius: 999px;
+  border: 2px solid var(--ss-wood);
+  background: linear-gradient(180deg, #fffaf0, #eedcb8);
+  color: var(--ss-wood-dark);
+  font-family: var(--font-body);
+  font-size: 0.7rem;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 2px 0 rgba(59, 34, 16, 0.28);
+}
+
+.vn-mini-btn:active {
+  transform: translateY(1px);
+}
+
+.vn-gift-btn {
+  background: linear-gradient(180deg, #fff0f4, #f9d1de);
+  border-color: #c85c7c;
+  color: #7d2440;
+}
+
+.vn-log-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(24, 14, 7, 0.56);
+  backdrop-filter: blur(3px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 80;
+}
+
+.vn-log-panel {
+  width: min(560px, 92vw);
+  max-height: 76dvh;
+  display: flex;
+  flex-direction: column;
+  border-radius: 18px;
+  border: 3px solid var(--ss-wood);
+  background: linear-gradient(180deg, #fff9ec 0%, #f1e0bd 100%);
+  box-shadow: 0 6px 0 var(--ss-wood-dark), 0 18px 40px rgba(0, 0, 0, 0.42);
+  overflow: hidden;
+}
+
+.vn-log-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  border-bottom: 2px solid rgba(122, 75, 41, 0.22);
+  font-weight: 800;
+  font-size: 0.9rem;
+  color: var(--ss-wood-dark);
+}
+
+.vn-log-close {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 2px solid var(--ss-wood);
+  background: #fff5e2;
+  color: var(--ss-wood-dark);
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.vn-log-scroll {
+  padding: 10px 14px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.vn-log-row {
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.62);
+  border: 1.5px solid rgba(122, 75, 41, 0.16);
+}
+
+.vn-log-speaker {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.74rem;
+  font-weight: 800;
+  margin-bottom: 2px;
+}
+
+.vn-log-expr {
+  font-size: 0.62rem;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(122, 75, 41, 0.1);
+  color: var(--ss-wood-dark);
+  text-transform: capitalize;
+}
+
+.vn-log-text {
+  font-size: 0.82rem;
+  line-height: 1.4;
+  color: var(--ss-ink);
+}
+
+.vn-log-empty {
+  padding: 18px;
+  text-align: center;
+  font-size: 0.84rem;
+  color: var(--ss-wood);
+  opacity: 0.8;
+}
+
+/* Neighbors Trait Card & XP Bars */
+.ss-trait-card {
+  margin-bottom: 8px;
+  background: linear-gradient(180deg, #fff9ee, #f7e8cb);
+}
+
+.ss-trait-badge.trait-shy {
+  background: #e9e4f8;
+  color: #54418a;
+}
+
+.ss-trait-badge.trait-bold {
+  background: #fde4e8;
+  color: #9e2d48;
+}
+
+.ss-trait-badge.trait-teasing {
+  background: #fff0d6;
+  color: #995816;
+}
+
+.ss-mei-card {
+  border-color: #d9829b;
+  background: linear-gradient(180deg, #fff8fa, #f9e9ee);
+}
+
+.ss-xp-bar-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 3px 0 2px;
+}
+
+.ss-xp-bar {
+  flex: 1;
+  max-width: 110px;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(122, 75, 41, 0.14);
+  overflow: hidden;
+}
+
+.ss-xp-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.25s ease;
+}
+
+.ss-xp-text {
+  font-size: 0.64rem;
+  font-weight: 800;
+  color: var(--ss-wood-dark);
+  opacity: 0.78;
+}
+
+/* Handwritten Mailbox Letters */
+.ss-letter-card.handwritten {
+  background: linear-gradient(180deg, #fffbf0 0%, #f5e6c5 100%);
+  border: 2px solid #c9a673;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.7);
+}
+
+.ss-letter-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ss-wax-seal {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  color: #fff6e8;
+  font-size: 0.72rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.22);
+}
+
+.ss-letter-body {
+  font-size: 0.85rem;
+  line-height: 1.5;
+  color: var(--ss-ink);
+  font-style: italic;
+  font-family: Georgia, 'Times New Roman', serif;
+  padding: 2px 4px;
+}
+
+.ss-letter-signoff {
+  font-size: 0.8rem;
+  font-weight: 700;
+  font-style: italic;
+  font-family: Georgia, 'Times New Roman', serif;
+  color: var(--ss-wood-dark);
+  text-align: right;
+  opacity: 0.9;
+}
+
+/* Grandmother's Journal Pages */
+.ss-journal-page.unlocked {
+  background: linear-gradient(180deg, #fffaf0 0%, #f1dfb9 100%);
+  border: 2px solid #b58d58;
+}
+
+.ss-journal-page.locked {
+  background: rgba(232, 220, 198, 0.65);
+  border: 2px dashed rgba(122, 75, 41, 0.35);
+  opacity: 0.85;
+}
+
+.ss-journal-body {
+  font-size: 0.84rem;
+  line-height: 1.52;
+  color: #3f2b18;
+  font-family: Georgia, 'Times New Roman', serif;
+  padding-top: 2px;
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .ss-mei-heart-pill {
+    padding: 2px 8px;
+    font-size: 0.66rem;
+  }
+  .vn-box-actions {
+    top: -15px;
+    right: 12px;
+  }
+  .vn-mini-btn {
+    min-height: 24px;
+    padding: 2px 8px;
+    font-size: 0.66rem;
+  }
+}
 `;
 
 export function injectUiStyles(): void {

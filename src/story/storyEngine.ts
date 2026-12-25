@@ -6,8 +6,10 @@ import kikiRaw from './scripts/kiki.json';
 import festivalsRaw from './scripts/festivals.json';
 import heartTreeRaw from './scripts/heart_tree.json';
 import type {
+  DialogueLogEntry,
   Expression,
   GameState,
+  PersonalityTrait,
   SeasonId,
   VillagerId,
   VoiceCharacterId,
@@ -22,12 +24,14 @@ export interface StoryEffects {
   hearts?: Partial<Record<VillagerId, number>>;
   flag?: string;
   weather?: WeatherType;
+  trait?: PersonalityTrait;
 }
 
 export interface DialogueChoice {
   label: string;
   next: string;
   effects?: StoryEffects;
+  trait?: PersonalityTrait;
 }
 
 export interface DialogueNode {
@@ -153,14 +157,16 @@ export interface ActiveDialogueView {
   objective?: string;
 }
 
-function emitVoiceBlipEvent(characterId: VoiceCharacterId, char: string): void {
+function emitVoiceBlipEvent(characterId: VoiceCharacterId, char: string, emotion?: Expression): void {
   if (typeof window === 'undefined' || typeof CustomEvent === 'undefined') return;
   window.dispatchEvent(
     new CustomEvent('sprout:voice-blip', {
-      detail: { characterId, char },
+      detail: { characterId, char, emotion },
     })
   );
 }
+
+const MAX_LOG_ENTRIES = 60;
 
 export class StoryEngine {
   private activeScript: DialogueScript | null = null;
@@ -169,16 +175,36 @@ export class StoryEngine {
   private typeAccum = 0;
   private readonly charsPerSecond = 44;
   private onEffects: (effects: StoryEffects) => void;
-  private onVoiceBlip: (speaker: VillagerId, char?: string) => void;
+  private onVoiceBlip: (speaker: VillagerId, char?: string, emotion?: Expression) => void;
   private onFinish?: () => void;
   private lastBlipIdx = -1;
+  private history: DialogueLogEntry[] = [];
 
   constructor(
     onEffects: (effects: StoryEffects) => void,
-    onVoiceBlip: (speaker: VillagerId, char?: string) => void
+    onVoiceBlip: (speaker: VillagerId, char?: string, emotion?: Expression) => void
   ) {
     this.onEffects = onEffects;
     this.onVoiceBlip = onVoiceBlip;
+  }
+
+  public getHistory(): DialogueLogEntry[] {
+    return this.history;
+  }
+
+  private pushHistory(node: DialogueNode): void {
+    if (!this.activeScript || this.activeScript.isCard) return;
+    const last = this.history[this.history.length - 1];
+    if (last && last.speaker === node.speaker && last.text === node.text) return;
+    this.history.push({
+      speaker: node.speaker,
+      expression: node.expression,
+      text: node.text,
+      scriptTitle: this.activeScript.title,
+    });
+    if (this.history.length > MAX_LOG_ENTRIES) {
+      this.history.splice(0, this.history.length - MAX_LOG_ENTRIES);
+    }
   }
 
   public isActive(): boolean {
@@ -376,7 +402,9 @@ export class StoryEngine {
 
   private applyCurrentNodeEffects(): void {
     const node = this.getCurrentNode();
-    if (node?.effects) {
+    if (!node) return;
+    this.pushHistory(node);
+    if (node.effects) {
       this.onEffects(node.effects);
     }
   }
@@ -399,8 +427,8 @@ export class StoryEngine {
       if (ch && /[a-zA-Z0-9?]/.test(ch) && this.charIndex - this.lastBlipIdx >= 2) {
         this.lastBlipIdx = this.charIndex;
         // Emit window event AND invoke direct callback (audio.ts rate-limits so only one blip plays)
-        emitVoiceBlipEvent(node.speaker, ch);
-        this.onVoiceBlip(node.speaker, ch);
+        emitVoiceBlipEvent(node.speaker, ch, node.expression);
+        this.onVoiceBlip(node.speaker, ch, node.expression);
       }
       return true;
     }
@@ -439,9 +467,14 @@ export class StoryEngine {
 
     // Gentle Rowan voice blip when selecting a player dialogue choice
     const firstChar = choice.label.match(/[a-zA-Z0-9]/)?.[0] ?? 'a';
-    emitVoiceBlipEvent('rowan', firstChar);
+    emitVoiceBlipEvent('rowan', firstChar, 'happy');
 
-    if (choice.effects) this.onEffects(choice.effects);
+    const trait = choice.trait ?? choice.effects?.trait;
+    if (choice.effects) {
+      this.onEffects({ ...choice.effects, trait });
+    } else if (trait) {
+      this.onEffects({ trait });
+    }
 
     if (choice.next && this.activeScript.nodes[choice.next]) {
       this.currentNodeId = choice.next;

@@ -5,6 +5,14 @@ import { CROP_LIST, getCrop } from './crops/cropData';
 import { rollHybridPollination } from './crops/hybridRules';
 import { VILLAGERS } from './story/characters';
 import { generateDailyLetter } from './story/endlessStory';
+import {
+  buildGiftDialogueScript,
+  calculateGiftXp,
+  checkAndDeliverMilestoneLetters,
+  checkAndUnlockJournalPages,
+  consumeGiftItem,
+  findBestGiftForVillager,
+} from './story/phase3Data';
 import { StoryEngine, type StoryEffects } from './story/storyEngine';
 import { tickSimulation } from './systems/automation';
 import { AudioManager } from './systems/audio';
@@ -31,13 +39,13 @@ import {
   getPantryItem,
   getPantrySellPrice,
   getScarecrowCost,
-  isHybridFlower,
 } from './systems/phase2Data';
 import { hapticAction, hapticHarvest, hapticSparkle, hapticTap, setHapticsEnabled } from './systems/haptics';
 import { otaUpdater } from './systems/otaUpdater';
 import { COSMETIC_COSTS, getPrestigeProgress } from './systems/prestige';
 import { clearSave, downloadSaveFile, loadGame, parseImportedSave, saveGame } from './systems/saveManager';
 import {
+  addPersonalityTrait,
   addVillagerXp,
   createEmptyBeds,
   getBedUnlockCost,
@@ -103,8 +111,21 @@ setHapticsEnabled(state.settings.hapticsEnabled);
 // 3. Visual Novel Story Engine
 const story = new StoryEngine(
   (effects) => applyStoryEffects(effects),
-  (speaker) => audio.playVoiceBlip(speaker)
+  (speaker, char, emotion) => audio.playVoiceBlip(speaker, char, emotion)
 );
+
+function syncStoryUnlocks(silent = false): void {
+  const newPages = checkAndUnlockJournalPages(state);
+  const newLetters = checkAndDeliverMilestoneLetters(state);
+  if (!silent) {
+    for (const page of newPages) {
+      ui.showToast(`Found Grandmother's Journal Page ${page.pageNumber}: ${page.title}!`);
+    }
+    for (const letter of newLetters) {
+      ui.showToast(`New handwritten letter from ${VILLAGERS[letter.from].name} in your Mailbox!`);
+    }
+  }
+}
 
 function applyStoryEffects(effects: StoryEffects): void {
   if (effects.coins) {
@@ -142,6 +163,9 @@ function applyStoryEffects(effects: StoryEffects): void {
       }
     }
   }
+  if (effects.trait) {
+    addPersonalityTrait(state, effects.trait, 1);
+  }
   if (effects.flag) {
     state.storyFlags[effects.flag] = true;
   }
@@ -149,6 +173,7 @@ function applyStoryEffects(effects: StoryEffects): void {
     state.weather = effects.weather;
     state.weatherTimer = 38;
   }
+  syncStoryUnlocks();
   saveGame(state);
 }
 
@@ -811,28 +836,38 @@ const ui = new UiManager(uiRoot, {
   },
   giftVillager: (id) => {
     const vs = state.villagers[id];
-    if (vs.giftedToday) return;
-    const p = VILLAGERS[id];
-    // Pick favorite crop if stocked, otherwise any harvested crop
-    const fav = p.favoriteCrops.find((cid) => (state.harvested[cid] ?? 0) > 0);
-    const chosenId = fav ?? Object.keys(state.harvested).find((cid) => (state.harvested[cid] ?? 0) > 0);
-    if (!chosenId) {
-      ui.showToast('Harvest a crop first to share as a gift!');
+    if (vs.giftedToday) {
+      ui.showToast(`You already gave ${VILLAGERS[id].name} a gift today!`);
       return;
     }
-    state.harvested[chosenId] -= 1;
-    if (state.harvested[chosenId] <= 0) delete state.harvested[chosenId];
+    const gift = findBestGiftForVillager(id, state);
+    if (!gift) {
+      ui.showToast('Grow a flower, hybrid, or brew tea to share as a gift!');
+      return;
+    }
+    consumeGiftItem(state, gift);
     vs.giftedToday = true;
-    const meiHybrid = id === 'mei' && isHybridFlower(chosenId);
-    const xp = meiHybrid ? 120 : fav ? 85 : 45;
+    const xp = calculateGiftXp(id, gift);
     const leveled = addVillagerXp(state, id, xp);
     audio.playHeartUp();
     void hapticHarvest();
-    ui.showToast(
-      `Gifted ${getCrop(chosenId)?.name ?? chosenId} to ${p.name}!${meiHybrid ? ' She adores this rare hybrid flower!' : fav ? ' They loved it!' : ''}${leveled ? ` ♥${vs.hearts}!` : ''}`
-    );
+    sceneManager.particles.emitHybridMagic(sceneManager.getVillagerWorldPos(id));
+    syncStoryUnlocks();
+    ui.openSheet('none');
+    clearMovementInput();
+    sceneManager.cameraController.focusOn(sceneManager.getVillagerWorldPos(id), 5.6);
+    const script = buildGiftDialogueScript(id, gift, state);
+    story.startScript(script, () => {
+      sceneManager.cameraController.clearFocus();
+      if (leveled) {
+        ui.showToast(`${VILLAGERS[id].name} reached ♥${vs.hearts}!`);
+      }
+      saveGame(state);
+      sceneManager.syncState(state);
+      renderDialogueAndUi();
+    });
     saveGame(state);
-    renderUi();
+    renderDialogueAndUi();
   },
   claimLetter: (letterId) => {
     const l = state.letters.find((item) => item.id === letterId);
@@ -1016,6 +1051,7 @@ const ui = new UiManager(uiRoot, {
     story.choose(idx);
     renderDialogueAndUi();
   },
+  getDialogueLog: () => story.getHistory(),
   openSheet: (sheet, tab) => {
     if (sheet !== 'none') clearMovementInput();
     ui.openSheet(sheet, tab);
@@ -1131,30 +1167,29 @@ function handleInteract(target: InteractTarget | null): void {
       if (target.villagerId) {
         if (state.selectedTool === 'gift' && !state.villagers[target.villagerId].giftedToday) {
           const vId = target.villagerId;
-          const profile = VILLAGERS[vId];
-          const heldId =
-            state.heldGiftCropId && (state.harvested[state.heldGiftCropId] ?? 0) > 0
-              ? state.heldGiftCropId
-              : profile.favoriteCrops.find((cid) => (state.harvested[cid] ?? 0) > 0) ??
-                Object.keys(state.harvested).find((cid) => (state.harvested[cid] ?? 0) > 0);
-          if (heldId) {
-            state.harvested[heldId] -= 1;
-            if (state.harvested[heldId] <= 0) delete state.harvested[heldId];
-            if (state.heldGiftCropId === heldId && !(state.harvested[heldId] > 0)) {
-              state.heldGiftCropId = null;
-            }
+          const gift = findBestGiftForVillager(vId, state);
+          if (gift) {
+            consumeGiftItem(state, gift);
             state.villagers[vId].giftedToday = true;
-            const isFav = profile.favoriteCrops.includes(heldId);
-            const meiHybrid = vId === 'mei' && isHybridFlower(heldId);
-            const leveled = addVillagerXp(state, vId, meiHybrid ? 120 : isFav ? 85 : 45);
+            const leveled = addVillagerXp(state, vId, calculateGiftXp(vId, gift));
             audio.playHeartUp();
             void hapticHarvest();
             sceneManager.particles.emitHybridMagic(sceneManager.getVillagerWorldPos(vId));
-            ui.showToast(
-              `Gifted ${getCrop(heldId)?.name ?? heldId} to ${profile.name}!${meiHybrid ? ' She adores this rare hybrid flower!' : isFav ? ' Loved it!' : ''}${leveled ? ` ♥${state.villagers[vId].hearts}!` : ''}`
-            );
+            syncStoryUnlocks();
+            clearMovementInput();
+            sceneManager.cameraController.focusOn(sceneManager.getVillagerWorldPos(vId), 5.6);
+            const script = buildGiftDialogueScript(vId, gift, state);
+            story.startScript(script, () => {
+              sceneManager.cameraController.clearFocus();
+              if (leveled) {
+                ui.showToast(`${VILLAGERS[vId].name} reached ♥${state.villagers[vId].hearts}!`);
+              }
+              saveGame(state);
+              sceneManager.syncState(state);
+              renderDialogueAndUi();
+            });
             saveGame(state);
-            renderUi();
+            renderDialogueAndUi();
             return;
           }
         }

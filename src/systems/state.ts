@@ -6,6 +6,7 @@ import type {
   FruitTreeSlot,
   GameState,
   GardenBedData,
+  PersonalityTrait,
   SeasonId,
   VillagerId,
 } from './types';
@@ -215,6 +216,8 @@ export function createInitialState(): GameState {
     market: {},
     contracts: [],
     storyFlags: {},
+    personality: { shy: 0, bold: 0, teasing: 0 },
+    unlockedJournalPages: ['page_1'],
     letters: [
       {
         id: 'welcome_letter',
@@ -225,6 +228,9 @@ export function createInitialState(): GameState {
         read: false,
         reward: { seeds: { radish: 2 }, compost: 1 },
         rewardClaimed: false,
+        handwritten: true,
+        signOff: 'Warmly, Mei',
+        isStoryLetter: true,
       },
     ],
     cosmetics: {
@@ -377,6 +383,14 @@ export function hydrateState(saved: Partial<GameState> | null): GameState {
       ? Array.from(new Set([...fresh.discoveredCrops, ...saved.discoveredCrops]))
       : fresh.discoveredCrops,
     storyFlags: { ...(saved.storyFlags ?? {}) },
+    personality: {
+      shy: typeof saved.personality?.shy === 'number' ? Math.max(0, saved.personality.shy) : 0,
+      bold: typeof saved.personality?.bold === 'number' ? Math.max(0, saved.personality.bold) : 0,
+      teasing: typeof saved.personality?.teasing === 'number' ? Math.max(0, saved.personality.teasing) : 0,
+    },
+    unlockedJournalPages: Array.isArray(saved.unlockedJournalPages)
+      ? Array.from(new Set(['page_1', ...saved.unlockedJournalPages]))
+      : ['page_1'],
     letters: Array.isArray(saved.letters) ? saved.letters : fresh.letters,
     cosmetics: { ...fresh.cosmetics, ...(saved.cosmetics ?? {}) },
     stats: {
@@ -414,3 +428,29 @@ export function addVillagerXp(state: GameState, id: VillagerId, amount: number):
 export function seasonLabel(season: SeasonId): string {
   return season.charAt(0).toUpperCase() + season.slice(1);
 }
+
+export function addPersonalityTrait(state: GameState, trait: PersonalityTrait, amount = 1): void {
+  if (!state.personality) {
+    state.personality = { shy: 0, bold: 0, teasing: 0 };
+  }
+  state.personality[trait] = Math.max(0, (state.personality[trait] ?? 0) + amount);
+}
+
+export function getDominantTrait(state: GameState): PersonalityTrait | null {
+  const p = state.personality;
+  if (!p) return null;
+  const entries: Array<[PersonalityTrait, number]> = [
+    ['shy', p.shy ?? 0],
+    ['bold', p.bold ?? 0],
+    ['teasing', p.teasing ?? 0],
+  ];
+  entries.sort((a, b) => b[1] - a[1]);
+  return entries[0][1] > 0 ? entries[0][0] : null;
+}
+
+export function traitLabel(trait: PersonalityTrait): string {
+  if (trait === 'shy') return 'Shy';
+  if (trait === 'bold') return 'Bold';
+  return 'Teasing';
+}
+

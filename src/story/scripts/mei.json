@@ -20,12 +20,14 @@
             {
               "label": "Stay as long as you want. The garden feels better with you here.",
               "next": "c1_3a",
-              "effects": { "hearts": { "mei": 55 }, "compost": 1 }
+              "trait": "bold",
+              "effects": { "hearts": { "mei": 55 }, "compost": 1, "trait": "bold" }
             },
             {
               "label": "Show me your soil tricks, Mei!",
               "next": "c1_3b",
-              "effects": { "hearts": { "mei": 45 }, "seeds": { "strawberry": 2, "blueberry": 2 } }
+              "trait": "shy",
+              "effects": { "hearts": { "mei": 45 }, "seeds": { "strawberry": 2, "blueberry": 2 }, "trait": "shy" }
             }
           ]
         },
@@ -81,12 +83,14 @@
             {
               "label": "Slide my napkin over and laugh gently with her",
               "next": "c2_4a",
-              "effects": { "hearts": { "mei": 65 }, "coins": 30 }
+              "trait": "shy",
+              "effects": { "hearts": { "mei": 65 }, "coins": 30, "trait": "shy" }
             },
             {
               "label": "Tell Mei she's cute when she's flustered",
               "next": "c2_4b",
-              "effects": { "hearts": { "mei": 80 }, "seeds": { "lavender": 2, "sunflower": 2 } }
+              "trait": "teasing",
+              "effects": { "hearts": { "mei": 80 }, "seeds": { "lavender": 2, "sunflower": 2 }, "trait": "teasing" }
             }
           ]
         },
@@ -203,12 +207,14 @@
             {
               "label": "Don't pull away — let your fingers lace gently with hers",
               "next": "c4_4a",
-              "effects": { "hearts": { "mei": 95 } }
+              "trait": "bold",
+              "effects": { "hearts": { "mei": 95 }, "trait": "bold" }
             },
             {
               "label": "Ask which constellation reminds her of Cloverhollow",
               "next": "c4_4b",
-              "effects": { "hearts": { "mei": 85 }, "seeds": { "moonberry": 1 } }
+              "trait": "shy",
+              "effects": { "hearts": { "mei": 85 }, "seeds": { "moonberry": 1 }, "trait": "shy" }
             }
           ]
         },

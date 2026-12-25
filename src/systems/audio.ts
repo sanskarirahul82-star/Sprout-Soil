@@ -115,10 +115,44 @@ const UNLOCK_EVENTS: Array<keyof WindowEventMap> = [
   'keydown',
 ];
 
+export type VoiceEmotion = string | undefined;
+
 export interface VoiceBlipEventDetail {
   characterId?: string;
   speaker?: string;
   char?: string;
+  emotion?: string;
+}
+
+interface EmotionVoiceMod {
+  pitchMul: number;
+  durMul: number;
+  volMul: number;
+  filterMul: number;
+  minIntervalMs: number;
+}
+
+function getEmotionMod(emotion?: string): EmotionVoiceMod {
+  switch ((emotion ?? '').toLowerCase()) {
+    case 'blush':
+    case 'shy':
+      // Softer, slower, gently flustered tone
+      return { pitchMul: 0.96, durMul: 1.24, volMul: 0.72, filterMul: 0.86, minIntervalMs: 62 };
+    case 'excited':
+    case 'surprised':
+    case 'proud':
+      // Brighter, faster, higher energy
+      return { pitchMul: 1.12, durMul: 0.82, volMul: 1.06, filterMul: 1.22, minIntervalMs: 36 };
+    case 'worried':
+    case 'thoughtful':
+      // Lower, mellower, slightly slower
+      return { pitchMul: 0.86, durMul: 1.14, volMul: 0.84, filterMul: 0.8, minIntervalMs: 54 };
+    case 'happy':
+      return { pitchMul: 1.04, durMul: 0.95, volMul: 1.0, filterMul: 1.08, minIntervalMs: 42 };
+    case 'warm':
+    default:
+      return { pitchMul: 1.0, durMul: 1.0, volMul: 0.96, filterMul: 1.0, minIntervalMs: MIN_BLIP_INTERVAL_MS };
+  }
 }
 
 let activeAudioManager: AudioManager | null = null;
@@ -177,7 +211,7 @@ function attachGlobalVoiceAndUnlockListeners(): void {
     window.addEventListener('sprout:voice-blip', (evt: Event) => {
       const detail = (evt as CustomEvent<VoiceBlipEventDetail>).detail;
       const charId = detail?.characterId ?? detail?.speaker ?? 'mei';
-      getOrCreateAudioManager().playVoiceBlip(charId, detail?.char);
+      getOrCreateAudioManager().playVoiceBlip(charId, detail?.char, detail?.emotion);
     });
   }
 
@@ -213,8 +247,8 @@ function attachGlobalVoiceAndUnlockListeners(): void {
  * Direct helper to play a single Animal Crossing-style gibberish voice blip
  * for a character ('rowan', 'mei', 'sora', 'barnaby', or 'kiki').
  */
-export function playVoiceBlip(characterId: VoiceCharacterId | string, char?: string): void {
-  getOrCreateAudioManager().playVoiceBlip(characterId, char);
+export function playVoiceBlip(characterId: VoiceCharacterId | string, char?: string, emotion?: string): void {
+  getOrCreateAudioManager().playVoiceBlip(characterId, char, emotion);
 }
 
 /**
@@ -526,13 +560,14 @@ export class AudioManager {
    * Plays a pleasant, character-distinct Animal Crossing-style gibberish blip.
    * Safe against double-triggers when both direct callback and `sprout:voice-blip` fire.
    */
-  public playVoiceBlip(speaker?: VoiceCharacterId | string, char?: string): void {
+  public playVoiceBlip(speaker?: VoiceCharacterId | string, char?: string, emotion?: string): void {
     if (!this.sfxEnabled) return;
     // Skip silent whitespace & soft punctuation marks
     if (char && /[\s.,;:—–\-'"()[\]]/.test(char)) return;
 
+    const emo = getEmotionMod(emotion);
     const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    if (nowMs - this.lastBlipMs < MIN_BLIP_INTERVAL_MS) return;
+    if (nowMs - this.lastBlipMs < emo.minIntervalMs) return;
 
     if (!this.ctx) {
       this.unlock();
@@ -551,19 +586,19 @@ export class AudioManager {
     const vowelMul = vowelMultiplier(char);
     const jitter = (Math.random() - 0.5) * profile.range;
 
-    const freq = Math.max(95, profile.baseFreq * melodicMul * vowelMul + jitter);
-    const dur = profile.duration * (isVowelChar(char) ? 1.12 : 0.92);
+    const freq = Math.max(90, (profile.baseFreq * melodicMul * vowelMul + jitter) * emo.pitchMul);
+    const dur = profile.duration * (isVowelChar(char) ? 1.12 : 0.92) * emo.durMul;
     const bend = char === '?' ? Math.max(1.14, profile.pitchBend) : profile.pitchBend;
     const t = this.ctx.currentTime;
 
     const filter = this.ctx.createBiquadFilter();
     filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(profile.filterFreq * (isVowelChar(char) ? 1.08 : 0.95), t);
+    filter.frequency.setValueAtTime(profile.filterFreq * (isVowelChar(char) ? 1.08 : 0.95) * emo.filterMul, t);
     filter.Q.value = profile.filterQ;
 
     const env = this.ctx.createGain();
     env.gain.setValueAtTime(0.0001, t);
-    env.gain.linearRampToValueAtTime(profile.volume, t + 0.009);
+    env.gain.linearRampToValueAtTime(profile.volume * emo.volMul, t + 0.009);
     env.gain.exponentialRampToValueAtTime(0.0001, t + dur);
 
     const osc = this.ctx.createOscillator();
