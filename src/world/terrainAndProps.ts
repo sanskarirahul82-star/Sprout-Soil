@@ -309,7 +309,7 @@ function buildPathRibbonGeometry(seg: PathSegmentDef): THREE.BufferGeometry {
     positions.push(p.x - rightX * hw, y, p.z - rightZ * hw);
     positions.push(p.x + rightX * hw, y, p.z + rightZ * hw);
     normals.push(0, 1, 0, 0, 1, 0);
-    const vCoord = arcLen / 2.5;
+    const vCoord = arcLen / Math.max(2.2, seg.width);
     uvs.push(0, vCoord, 1, vCoord);
 
     if (i < samples) {
@@ -417,7 +417,7 @@ export class TerrainAndProps {
     // Shared procedural MeshToonMaterials
     this.groundMat = createToonMaterial({
       color: SEASON_PALETTES.spring.ground,
-      map: getProceduralTexture('grass', 54, 48),
+      map: getProceduralTexture('grass', 34, 30),
     });
     this.broadleafMat = createToonMaterial({
       color: SEASON_PALETTES.spring.broadleaf,
