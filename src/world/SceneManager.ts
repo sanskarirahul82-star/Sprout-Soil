@@ -28,7 +28,7 @@ export type WorldTapTarget =
   | { type: 'mailbox' };
 
 const HEART_THRESHOLDS = [1, 2, 3, 5];
-const MAX_PIXEL_RATIO = 1.5;
+const MAX_PIXEL_RATIO = 1.25;
 
 export class SceneManager {
   public readonly renderer: THREE.WebGLRenderer;
@@ -72,18 +72,14 @@ export class SceneManager {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.04;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.shadowMap.enabled = false;
 
     this.scene = new THREE.Scene();
-    // Far plane exceeds the 240m sky dome radius so expanded valley hills never clip
-    this.camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.25, 340);
+    // Far plane exceeds the 320m sky dome radius so expanded valley hills never clip
+    this.camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.25, 480);
 
-    // World systems (no EffectComposer / UnrealBloomPass for smooth 60 FPS on mobile GPUs)
-    this.skyWeather = new SkyWeatherSystem(
-      this.scene,
-      initialState.settings.highQuality ? 1024 : 512
-    );
+    // Direct shadowless forward rendering (no EffectComposer/bloom/shadow maps) for locked 60 FPS on mobile
+    this.skyWeather = new SkyWeatherSystem(this.scene);
     this.scene.add(this.skyWeather.group);
 
     this.terrain = new TerrainAndProps();
@@ -144,9 +140,9 @@ export class SceneManager {
   }
 
   public setQuality(high: boolean): void {
-    const dpr = Math.min(window.devicePixelRatio || 1, high ? MAX_PIXEL_RATIO : 1.15);
+    const dpr = Math.min(window.devicePixelRatio || 1, high ? MAX_PIXEL_RATIO : 1.0);
     this.renderer.setPixelRatio(dpr);
-    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.enabled = false;
     this.skyWeather.setQuality(high);
   }
 

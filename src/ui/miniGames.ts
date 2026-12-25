@@ -127,6 +127,8 @@ export class FarmingMiniGameController {
   }
 
   public start(config: MiniGameConfig): void {
+    // Ignore re-entrant start calls while a mini-game is already active or locked in its finish stamp
+    if (this.activeConfig !== null || this.locked) return;
     this.destroy();
     this.activeConfig = config;
     this.locked = false;
@@ -206,17 +208,18 @@ export class FarmingMiniGameController {
       playMiniTone(cfg.sfxEnabled, 440, 0.14, 'triangle', 587.33, 0.075);
     }
 
+    const completedResult: MiniGameResult = {
+      kind: cfg.kind,
+      grade,
+      bedId: cfg.bedId,
+      ...result,
+    };
+    const onComplete = cfg.onComplete;
+
     this.finishTimer = window.setTimeout(() => {
-      const doneCfg = this.activeConfig;
+      if (this.activeConfig !== cfg) return;
       this.destroy();
-      if (doneCfg) {
-        doneCfg.onComplete({
-          kind: doneCfg.kind,
-          grade,
-          bedId: doneCfg.bedId,
-          ...result,
-        });
-      }
+      onComplete(completedResult);
     }, 680);
   }
 
@@ -286,6 +289,7 @@ export class FarmingMiniGameController {
       this.triggerWaterLock();
     });
 
+    const dropEl = this.host.querySelector<HTMLElement>('#mg-water-drop');
     this.lastTickTime = performance.now();
     const speed = 0.92; // full sweep ~1.1s, smooth & cozy 2-second mini-game
     const tick = (now: number) => {
@@ -300,7 +304,6 @@ export class FarmingMiniGameController {
         this.dropPos = 0.06;
         this.dropDir = 1;
       }
-      const dropEl = this.host.querySelector<HTMLElement>('#mg-water-drop');
       if (dropEl) {
         dropEl.style.left = `${(this.dropPos * 100).toFixed(2)}%`;
       }
@@ -430,15 +433,20 @@ export class FarmingMiniGameController {
       this.applyHarvestPull(24);
     });
 
+    const timerEl = this.host.querySelector('#mg-harvest-timer');
+    let lastTimerText = '';
     const updateTimer = () => {
       if (!this.activeConfig || this.activeConfig.kind !== 'harvest' || this.locked) return;
       const elapsedSec = (performance.now() - this.harvestStartMs) / 1000;
-      const timerEl = this.host.querySelector('#mg-harvest-timer');
       if (timerEl) {
-        timerEl.textContent =
+        const nextText =
           elapsedSec <= 2.4
             ? `${elapsedSec.toFixed(1)}s · Perfect Window!`
             : `${elapsedSec.toFixed(1)}s · Keep Pulling!`;
+        if (nextText !== lastTimerText) {
+          lastTimerText = nextText;
+          timerEl.textContent = nextText;
+        }
       }
       // Subtle soil resistance if idle for a beat
       this.rafId = requestAnimationFrame(updateTimer);

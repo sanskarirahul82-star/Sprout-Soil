@@ -361,7 +361,7 @@ function buildFruitBody(crop: CropDefinition, stage: number): THREE.Group {
       const canopy = new THREE.Mesh(bulbGeo, foliage);
       canopy.position.y = 0.56 * s;
       canopy.scale.set(1.95 * s, 1.65 * s, 1.95 * s);
-      canopy.castShadow = true;
+      canopy.castShadow = false;
       g.add(canopy);
 
       const canopy2 = new THREE.Mesh(bulbGeo, crop.archetype === 'peach' ? accent : foliage);

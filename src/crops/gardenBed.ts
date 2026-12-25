@@ -80,7 +80,7 @@ function buildSprinkler(): { group: THREE.Group; spinner: THREE.Group } {
 
   const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.038, 0.38, 8), mats.copperMat);
   pipe.position.y = 0.23;
-  pipe.castShadow = true;
+  pipe.castShadow = false;
   g.add(pipe);
 
   const head = new THREE.Group();
@@ -137,15 +137,15 @@ export class GardenBedView {
 
     const north = new THREE.Mesh(railGeoH, mats.woodMat);
     north.position.set(0, 0.135, -BED_SIZE / 2 + 0.0675);
-    north.castShadow = true;
-    north.receiveShadow = true;
+    north.castShadow = false;
+    north.receiveShadow = false;
     const south = north.clone();
     south.position.z = BED_SIZE / 2 - 0.0675;
 
     const west = new THREE.Mesh(railGeoV, mats.woodMat);
     west.position.set(-BED_SIZE / 2 + 0.0675, 0.135, 0);
-    west.castShadow = true;
-    west.receiveShadow = true;
+    west.castShadow = false;
+    west.receiveShadow = false;
     const east = west.clone();
     east.position.x = BED_SIZE / 2 - 0.0675;
 
@@ -155,8 +155,8 @@ export class GardenBedView {
       for (const sz of [-1, 1]) {
         const post = new THREE.Mesh(postGeo, mats.woodDarkMat);
         post.position.set(sx * (BED_SIZE / 2 - 0.06), 0.175, sz * (BED_SIZE / 2 - 0.06));
-        post.castShadow = true;
-        post.receiveShadow = true;
+        post.castShadow = false;
+        post.receiveShadow = false;
         this.frameGroup.add(post);
       }
     }
@@ -171,7 +171,7 @@ export class GardenBedView {
       for (const sz of [-1, 1]) {
         const st = new THREE.Mesh(stakeGeo, mats.stakeMat);
         st.position.set(sx * 0.74, 0.22, sz * 0.74);
-        st.castShadow = true;
+        st.castShadow = false;
         this.lockedGroup.add(st);
       }
     }
@@ -184,7 +184,7 @@ export class GardenBedView {
     });
     this.soilMesh = new THREE.Mesh(new THREE.BoxGeometry(SOIL_SIZE, 0.22, SOIL_SIZE), this.soilMat);
     this.soilMesh.position.y = 0.12;
-    this.soilMesh.receiveShadow = true;
+    this.soilMesh.receiveShadow = false;
     this.frameGroup.add(this.soilMesh);
 
     // Tilled furrows
@@ -192,7 +192,7 @@ export class GardenBedView {
     for (let i = -2; i <= 2; i++) {
       const f = new THREE.Mesh(furrowGeo, this.soilMat);
       f.position.set(0, 0.24, i * 0.245);
-      f.receiveShadow = true;
+      f.receiveShadow = false;
       this.furrowsGroup.add(f);
     }
     this.frameGroup.add(this.furrowsGroup);

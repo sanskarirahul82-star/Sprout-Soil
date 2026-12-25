@@ -1543,6 +1543,28 @@ const OVERHAUL_CSS = /* css */ `
   0% { transform: translate(0, 0) scale(1); opacity: 1; }
   100% { transform: translate(var(--dx, 24px), var(--dy, -30px)) scale(0.2); opacity: 0; }
 }
+
+.ss-fps-badge {
+  position: fixed;
+  left: calc(12px + var(--safe-left));
+  top: calc(58px + var(--safe-top));
+  z-index: 48;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(42, 26, 14, 0.72);
+  border: 1.5px solid rgba(255, 234, 186, 0.55);
+  color: #fff6de;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  line-height: 1.3;
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
+}
+.ss-fps-badge.hidden {
+  display: none;
+}
 `;
 
 export function injectUiStyles(): void {

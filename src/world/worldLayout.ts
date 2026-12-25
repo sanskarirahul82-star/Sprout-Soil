@@ -80,12 +80,21 @@ export interface TownsfolkRouteDef {
   waypoints: Vec2[];
 }
 
-// ---------- Authoritative Expanded Valley Bounds & Spawn ----------
+export interface CottageDef {
+  id: string;
+  x: number;
+  z: number;
+  yaw: number;
+  roofColor: string;
+  trimColor: string;
+}
+
+// ---------- Authoritative Wide Valley Bounds & Spawn ----------
 export const WORLD_BOUNDS: RectBounds = {
-  minX: -66,
-  maxX: 66,
-  minZ: -74,
-  maxZ: 34,
+  minX: -124,
+  maxX: 124,
+  minZ: -136,
+  maxZ: 56,
 };
 
 /**
@@ -102,31 +111,31 @@ export const PLAYER_SPAWN: VillagerSpot = {
 export const GRID_SPACING = 2.05;
 export const GRID_OFFSET = -3.075;
 
-// ---------- Zone Registry (Spread Across Sunlit Pastoral Valley) ----------
+// ---------- Zone Registry (Spread ~95-115m Apart: ~17-20s Walking!) ----------
 export const ZONES: Record<ZoneId, ZoneDef> = {
   homestead: {
     id: 'homestead',
     name: "Rowan's Homestead",
     center: { x: 0, z: 0 },
-    radius: 16,
+    radius: 17,
   },
   market: {
     id: 'market',
     name: 'Oakhaven Market Square',
-    center: { x: 44, z: 2 },
-    radius: 14.5,
+    center: { x: 94, z: 4 },
+    radius: 16,
   },
   workshop: {
     id: 'workshop',
     name: "Barnaby's Timber Workshop",
-    center: { x: -42, z: -3 },
-    radius: 13.5,
+    center: { x: -86, z: -8 },
+    radius: 15,
   },
   heart_tree: {
     id: 'heart_tree',
     name: 'Ancient Heart-Tree & Pond',
-    center: { x: 0, z: -52 },
-    radius: 16,
+    center: { x: 0, z: -104 },
+    radius: 17,
   },
 };
 
@@ -143,62 +152,69 @@ export const BEEHIVE_POSITIONS: Vec2[] = [
 export const MAILBOX_POS: Vec2 = { x: 3.8, z: 6.6 };
 export const HOMESTEAD_SIGN_POS: Vec2 = { x: -2.6, z: 7.2 };
 
-// ---------- Zone 2: Oakhaven Market Square ----------
-export const MARKET_PLAZA_CENTER: Vec2 = { x: 44, z: 2 };
-export const MARKET_PLAZA_RADIUS = 7.4;
-export const MARKET_STALL_POS: Vec2 = { x: 44.5, z: -2.5 };
-export const MARKET_INTERACT_POS: Vec2 = { x: 44.5, z: -0.3 };
-export const MARKET_SIGN_POS: Vec2 = { x: 34.0, z: 5.2 };
+// ---------- Zone 2: Oakhaven Market Square (~100m winding walk east) ----------
+export const MARKET_PLAZA_CENTER: Vec2 = { x: 94, z: 4 };
+export const MARKET_PLAZA_RADIUS = 7.8;
+export const MARKET_STALL_POS: Vec2 = { x: 94.5, z: -0.5 };
+export const MARKET_INTERACT_POS: Vec2 = { x: 94.5, z: 1.7 };
+export const MARKET_SIGN_POS: Vec2 = { x: 82.0, z: 4.4 };
 
 // Side stalls framing the plaza perimeter (clear of center & main road)
-export const MARKET_SIDE_STALL_EAST: Vec2 = { x: 49.8, z: -0.2 };
-export const MARKET_SIDE_STALL_WEST: Vec2 = { x: 39.2, z: -2.2 };
+export const MARKET_SIDE_STALL_EAST: Vec2 = { x: 100.2, z: 2.0 };
+export const MARKET_SIDE_STALL_WEST: Vec2 = { x: 88.8, z: 0.0 };
 
-// ---------- Zone 3: Barnaby's Timber Workshop ----------
-export const WORKSHOP_BUILDING_POS: Vec2 = { x: -42.8, z: -7.2 };
-export const WORKSHOP_INTERACT_POS: Vec2 = { x: -42.0, z: -3.2 };
-export const WORKSHOP_SIGN_POS: Vec2 = { x: -31.8, z: 2.0 };
-export const WORKSHOP_LUMBER_POS: Vec2 = { x: -48.2, z: -4.4 };
+// Scenic background cottages between the bridge, winding road & Market Square
+export const VILLAGE_COTTAGES: CottageDef[] = [
+  { id: 'cottage_brook', x: 35.5, z: 17.8, yaw: 2.85, roofColor: '#b85c44', trimColor: '#7a5236' },
+  { id: 'cottage_east_road', x: 64.5, z: -8.6, yaw: -0.24, roofColor: '#5c7c8e', trimColor: '#6f4c32' },
+  { id: 'cottage_market_south', x: 96.5, z: 15.2, yaw: -2.75, roofColor: '#c27b48', trimColor: '#6d472e' },
+];
 
-// ---------- Zone 4: Ancient Heart-Tree & Pond ----------
-export const HEART_TREE_POS: Vec2 = { x: 0, z: -55.5 };
-export const HEART_TREE_INTERACT_POS: Vec2 = { x: 0, z: -51.0 };
-export const POND_POS: Vec2 = { x: -9.0, z: -48.5 };
-export const POND_RADIUS = 5.0;
+// ---------- Zone 3: Barnaby's Timber Workshop (~95m winding walk west) ----------
+export const WORKSHOP_BUILDING_POS: Vec2 = { x: -86.8, z: -12.2 };
+export const WORKSHOP_INTERACT_POS: Vec2 = { x: -86.0, z: -8.2 };
+export const WORKSHOP_SIGN_POS: Vec2 = { x: -72.5, z: -2.2 };
+export const WORKSHOP_LUMBER_POS: Vec2 = { x: -92.4, z: -9.4 };
+
+// ---------- Zone 4: Ancient Heart-Tree & Pond (~110m winding walk north) ----------
+export const HEART_TREE_POS: Vec2 = { x: 0, z: -107.5 };
+export const HEART_TREE_INTERACT_POS: Vec2 = { x: 0, z: -103.0 };
+export const POND_POS: Vec2 = { x: -9.5, z: -100.5 };
+export const POND_RADIUS = 5.4;
 export const BRIDGE_RECT: RectBounds = {
-  minX: -6.0,
+  minX: -6.2,
   maxX: -2.8,
-  minZ: -49.2,
-  maxZ: -43.8,
+  minZ: -101.2,
+  maxZ: -95.4,
 };
-export const HEART_TREE_SIGN_POS: Vec2 = { x: 3.4, z: -41.5 };
+export const HEART_TREE_SIGN_POS: Vec2 = { x: 3.6, z: -91.5 };
 
-// ---------- Scenic Meadow Brook & Wooden Bridge (on East Market Road) ----------
-export const BROOK_X_CENTER = 24.5;
-export const BROOK_HALF_WIDTH = 2.05;
-export const BROOK_Z_MIN = -22;
-export const BROOK_Z_MAX = 26;
+// ---------- Scenic Meadow Brook & Wooden Bridge (Halfway on East Market Road) ----------
+export const BROOK_X_CENTER = 49.0;
+export const BROOK_HALF_WIDTH = 2.2;
+export const BROOK_Z_MIN = -44;
+export const BROOK_Z_MAX = 42;
 export const EAST_BRIDGE_RECT: RectBounds = {
-  minX: 21.3,
-  maxX: 27.7,
-  minZ: 1.5,
-  maxZ: 5.5,
+  minX: 45.6,
+  maxX: 52.4,
+  minZ: 1.8,
+  maxZ: 5.8,
 };
 
 /** Returns the meandering X centerline of the sunlit meadow brook at coordinate `z`. */
 export function getBrookCenterX(z: number): number {
-  return BROOK_X_CENTER + Math.sin((z - 3.5) * 0.14) * 2.2;
+  return BROOK_X_CENTER + Math.sin((z - 3.8) * 0.11) * 2.8;
 }
 
 // ---------- Villager Anchors ----------
 export const VILLAGER_SPOTS: Record<VillagerId, VillagerSpot> = {
-  sora: { x: 44.5, z: -1.1, yaw: 0 },
-  barnaby: { x: -40.4, z: -3.8, yaw: 0.45 },
-  mei: { x: 4.2, z: -50.2, yaw: -0.68 },
-  kiki: { x: -4.2, z: -43.0, yaw: 0.55 },
+  sora: { x: 94.5, z: 0.9, yaw: 0 },
+  barnaby: { x: -84.4, z: -8.8, yaw: 0.45 },
+  mei: { x: 4.4, z: -102.2, yaw: -0.68 },
+  kiki: { x: -4.2, z: -94.6, yaw: 0.55 },
 };
 
-// ---------- Connected Scenic Paths Linking All 4 Zones ----------
+// ---------- Connected Scenic Winding Roads Linking All 4 Zones ----------
 export const PATH_SEGMENTS: PathSegmentDef[] = [
   {
     id: 'homestead_entry',
@@ -207,83 +223,107 @@ export const PATH_SEGMENTS: PathSegmentDef[] = [
     points: [
       { x: 0, z: 4.6 },
       { x: 0, z: 6.8 },
-      { x: 0, z: 9.8 },
+      { x: 0, z: 11.0 },
     ],
   },
   {
+    // Winding ~100m scenic road from Homestead (0,5.8) to Oakhaven Market (94,4) ≈ 18.5s walk
     id: 'homestead_to_market',
     surface: 'cobble',
+    width: 2.8,
+    points: [
+      { x: 0, z: 5.8 },
+      { x: 8, z: 6.2 },
+      { x: 18, z: 9.6 },
+      { x: 28, z: 12.2 },
+      { x: 38, z: 9.0 },
+      { x: 45.8, z: 3.8 },
+      { x: 52.2, z: 3.8 },
+      { x: 61, z: -0.8 },
+      { x: 71, z: -3.2 },
+      { x: 81, z: 0.2 },
+      { x: 88, z: 2.8 },
+      { x: 94, z: 4.0 },
+    ],
+  },
+  {
+    // Winding ~95m scenic dirt road west to Barnaby's Workshop (-86,-8) ≈ 17.5s walk
+    id: 'homestead_to_workshop',
+    surface: 'dirt',
     width: 2.6,
     points: [
       { x: 0, z: 5.8 },
-      { x: 3.4, z: 5.2 },
-      { x: 8.6, z: 5.4 },
-      { x: 15.6, z: 4.2 },
-      { x: 21.5, z: 3.5 },
-      { x: 27.5, z: 3.5 },
-      { x: 33.4, z: 3.1 },
-      { x: 39.2, z: 2.4 },
-      { x: 44.0, z: 2.0 },
+      { x: -10, z: 8.2 },
+      { x: -22, z: 11.4 },
+      { x: -35, z: 8.4 },
+      { x: -48, z: 3.0 },
+      { x: -60, z: -2.6 },
+      { x: -72, z: -6.2 },
+      { x: -81, z: -7.8 },
+      { x: -86, z: -8.0 },
     ],
   },
   {
-    id: 'homestead_to_workshop',
-    surface: 'dirt',
-    width: 2.5,
-    points: [
-      { x: 0, z: 5.8 },
-      { x: -6.2, z: 6.6 },
-      { x: -13.0, z: 5.8 },
-      { x: -19.8, z: 3.6 },
-      { x: -26.5, z: 1.5 },
-      { x: -33.2, z: -0.4 },
-      { x: -38.8, z: -2.2 },
-      { x: -42.0, z: -3.0 },
-    ],
-  },
-  {
+    // Winding ~113m cobblestone trail north to the Ancient Heart-Tree & Pond ≈ 20s walk
     id: 'homestead_to_heart_tree_east',
     surface: 'cobble',
-    width: 2.5,
+    width: 2.6,
     points: [
-      { x: 8.6, z: 5.4 },
-      { x: 13.0, z: 1.8 },
-      { x: 15.2, z: -4.2 },
-      { x: 15.0, z: -12.0 },
-      { x: 12.6, z: -20.0 },
-      { x: 8.2, z: -28.0 },
-      { x: 3.4, z: -35.8 },
-      { x: 0.8, z: -43.2 },
-      { x: 0, z: -50.2 },
+      { x: 8, z: 6.2 },
+      { x: 15, z: 0.8 },
+      { x: 20, z: -8.5 },
+      { x: 22, z: -20.5 },
+      { x: 18, z: -34.0 },
+      { x: 11, z: -48.0 },
+      { x: 14, z: -62.0 },
+      { x: 10, z: -76.0 },
+      { x: 3, z: -89.5 },
+      { x: 0, z: -99.5 },
     ],
   },
   {
+    // Scenic dirt western meadow path curving up to the Heart-Tree pond bridge
     id: 'homestead_to_heart_tree_west',
     surface: 'dirt',
-    width: 2.1,
+    width: 2.2,
     points: [
       { x: -7.8, z: 1.0 },
-      { x: -11.5, z: -6.0 },
-      { x: -12.8, z: -15.5 },
-      { x: -11.2, z: -26.5 },
-      { x: -7.8, z: -35.8 },
-      { x: -4.4, z: -43.0 },
-      { x: -4.4, z: -46.6 },
-      { x: -2.2, z: -49.2 },
-      { x: 0, z: -50.6 },
+      { x: -14, z: -10.5 },
+      { x: -19, z: -24.5 },
+      { x: -18, z: -40.5 },
+      { x: -14, z: -56.5 },
+      { x: -11, z: -72.0 },
+      { x: -6.5, z: -86.0 },
+      { x: -4.5, z: -94.2 },
+      { x: -4.5, z: -99.0 },
+      { x: -2.2, z: -101.2 },
+      { x: 0, z: -101.6 },
     ],
   },
   {
+    // Southern clover loop linking west road, homestead entry, brook cottage & bridge
     id: 'meadow_south_loop',
     surface: 'dirt',
-    width: 1.9,
+    width: 2.0,
     points: [
-      { x: -13.0, z: 5.8 },
-      { x: -6.4, z: 11.8 },
-      { x: 0, z: 9.8 },
-      { x: 7.5, z: 12.4 },
-      { x: 15.6, z: 10.6 },
-      { x: 21.5, z: 3.5 },
+      { x: -10, z: 8.2 },
+      { x: -6.4, z: 12.6 },
+      { x: 0, z: 11.0 },
+      { x: 10, z: 14.2 },
+      { x: 24, z: 16.5 },
+      { x: 34, z: 15.0 },
+      { x: 38, z: 9.0 },
+    ],
+  },
+  {
+    // Short lane from Oakhaven Market Square to the southern market cottage
+    id: 'market_cottage_lane',
+    surface: 'cobble',
+    width: 2.2,
+    points: [
+      { x: 94, z: 4.0 },
+      { x: 95.5, z: 9.8 },
+      { x: 96.0, z: 12.2 },
     ],
   },
 ];
@@ -295,30 +335,37 @@ export const LANTERN_POSITIONS: LanternDef[] = [
   { x: 4.8, z: 7.2, zone: 'homestead' },
   { x: -4.8, z: -4.6, zone: 'homestead' },
   { x: 5.0, z: -4.6, zone: 'homestead' },
-  // Roads & brook bridge
-  { x: 10.8, z: 2.2, zone: 'homestead' },
-  { x: 20.6, z: 1.4, zone: 'market' },
-  { x: 28.4, z: 1.4, zone: 'market' },
-  { x: 35.8, z: 1.4, zone: 'market' },
-  { x: -15.2, z: 2.8, zone: 'workshop' },
-  { x: -26.8, z: -0.4, zone: 'workshop' },
-  { x: 13.4, z: -16.8, zone: 'heart_tree' },
-  { x: 7.2, z: -29.8, zone: 'heart_tree' },
-  { x: 2.6, z: -41.0, zone: 'heart_tree' },
+  // East Market road & brook bridge
+  { x: 14.6, z: 4.4, zone: 'homestead' },
+  { x: 30.0, z: 9.0, zone: 'homestead' },
+  { x: 44.2, z: 1.4, zone: 'market' },
+  { x: 53.8, z: 1.4, zone: 'market' },
+  { x: 64.5, z: -4.4, zone: 'market' },
+  { x: 77.5, z: -3.4, zone: 'market' },
+  // West Workshop road
+  { x: -19.5, z: 7.8, zone: 'workshop' },
+  { x: -39.0, z: 4.4, zone: 'workshop' },
+  { x: -58.0, z: -4.8, zone: 'workshop' },
+  { x: -75.0, z: -8.6, zone: 'workshop' },
+  // North Heart-Tree road
+  { x: 20.5, z: -18.5, zone: 'heart_tree' },
+  { x: 12.8, z: -45.5, zone: 'heart_tree' },
+  { x: 12.0, z: -72.0, zone: 'heart_tree' },
+  { x: 2.8, z: -90.5, zone: 'heart_tree' },
   // Oakhaven Market Square
-  { x: 40.4, z: -0.2, zone: 'market' },
-  { x: 48.0, z: -0.2, zone: 'market' },
-  { x: 41.2, z: 6.0, zone: 'market' },
-  { x: 47.4, z: 5.4, zone: 'market' },
+  { x: 90.0, z: 1.2, zone: 'market' },
+  { x: 98.4, z: 1.2, zone: 'market' },
+  { x: 90.6, z: 8.6, zone: 'market' },
+  { x: 98.0, z: 8.2, zone: 'market' },
   // Barnaby's Timber Workshop
-  { x: -38.0, z: 0.4, zone: 'workshop' },
-  { x: -45.8, z: -2.4, zone: 'workshop' },
-  { x: -41.4, z: 2.2, zone: 'workshop' },
+  { x: -81.8, z: -4.4, zone: 'workshop' },
+  { x: -90.0, z: -7.4, zone: 'workshop' },
+  { x: -85.4, z: -2.4, zone: 'workshop' },
   // Ancient Heart-Tree & Pond
-  { x: -2.6, z: -50.8, zone: 'heart_tree' },
-  { x: 3.6, z: -48.6, zone: 'heart_tree' },
-  { x: -1.8, z: -43.4, zone: 'heart_tree' },
-  { x: 5.6, z: -53.8, zone: 'heart_tree' },
+  { x: -2.8, z: -102.8, zone: 'heart_tree' },
+  { x: 3.8, z: -100.6, zone: 'heart_tree' },
+  { x: -1.8, z: -94.8, zone: 'heart_tree' },
+  { x: 5.6, z: -105.8, zone: 'heart_tree' },
 ];
 
 // ---------- Wooden Signposts (Zones + Scenic Crossroads) ----------
@@ -329,31 +376,31 @@ export const SIGNPOSTS: SignpostDef[] = [
     z: HOMESTEAD_SIGN_POS.z,
     yaw: 0.14,
     title: "Rowan's Homestead",
-    text: 'East across the meadow bridge: Oakhaven Market Square · West: Barnaby’s Timber Workshop · North: Ancient Heart-Tree & Pond.',
+    text: 'East along the winding brook road: Oakhaven Market Square · West: Barnaby’s Timber Workshop · North: Ancient Heart-Tree & Pond.',
   },
   {
     id: 'sign_crossroads_east',
-    x: 17.8,
-    z: 6.2,
-    yaw: -0.28,
+    x: 42.2,
+    z: 6.4,
+    yaw: -0.35,
     title: 'Meadow Brook Crossing',
-    text: 'Cross the arched footbridge east to reach Oakhaven Market Square, or wander north through the wildflowers toward the Heart-Tree.',
+    text: 'Cross the arched footbridge east past the wayside cottage to reach Oakhaven Market Square.',
   },
   {
     id: 'sign_crossroads_west',
-    x: -18.2,
-    z: 5.8,
-    yaw: 0.3,
+    x: -44.0,
+    z: 6.2,
+    yaw: 0.34,
     title: 'Timberline Trail',
-    text: 'Follow the warm dirt lane west through open clover meadows to Barnaby’s Timber Workshop.',
+    text: 'Continue west through the rolling clover meadows to Barnaby’s Timber Workshop.',
   },
   {
     id: 'sign_crossroads_north',
-    x: 11.4,
-    z: -24.4,
-    yaw: -0.42,
+    x: 15.8,
+    z: -56.0,
+    yaw: -0.45,
     title: 'Heart-Tree Path',
-    text: 'Continue north along the stone path past the meadow flowers to visit Mei, Kiki, and the Ancient Heart-Tree.',
+    text: 'Follow the winding stone lane north toward the tranquil pond, Mei, Kiki, and the Ancient Heart-Tree.',
   },
   {
     id: 'sign_market',
@@ -381,7 +428,7 @@ export const SIGNPOSTS: SignpostDef[] = [
   },
 ];
 
-// ---------- Wandering Background Townsfolk ----------
+// ---------- 6 Visible Wandering Townsfolk Walking Between Market, Bridge & Houses ----------
 export const TOWNSFOLK_ROUTES: TownsfolkRouteDef[] = [
   {
     id: 'town_pip',
@@ -391,13 +438,13 @@ export const TOWNSFOLK_ROUTES: TownsfolkRouteDef[] = [
     hair: '#6b422a',
     skin: '#f8dbc4',
     hat: 'cap',
-    speed: 1.55,
-    pauseSeconds: 3.4,
+    speed: 2.0,
+    pauseSeconds: 0.9,
     waypoints: [
-      { x: 42.2, z: 0.4 },
-      { x: 47.6, z: 0.8 },
-      { x: 46.8, z: 4.8 },
-      { x: 41.2, z: 4.2 },
+      { x: 91.0, z: 2.0 },
+      { x: 98.2, z: 2.4 },
+      { x: 96.2, z: 9.8 },
+      { x: 89.6, z: 7.4 },
     ],
   },
   {
@@ -408,51 +455,17 @@ export const TOWNSFOLK_ROUTES: TownsfolkRouteDef[] = [
     hair: '#8a5a3a',
     skin: '#fae2cf',
     hat: 'bonnet',
-    speed: 1.35,
-    pauseSeconds: 4.2,
+    speed: 1.85,
+    pauseSeconds: 1.0,
     waypoints: [
-      { x: 39.0, z: 2.6 },
-      { x: 32.0, z: 3.2 },
-      { x: 24.5, z: 3.5 },
-      { x: 18.0, z: 3.9 },
-      { x: 24.5, z: 3.5 },
-      { x: 32.0, z: 3.2 },
-    ],
-  },
-  {
-    id: 'town_bram',
-    name: 'Bram',
-    coat: '#5c7c9e',
-    accent: '#e8d7b9',
-    hair: '#4f3a2e',
-    skin: '#f0cdb2',
-    hat: 'straw',
-    speed: 1.45,
-    pauseSeconds: 3.8,
-    waypoints: [
-      { x: -37.2, z: -1.8 },
-      { x: -29.0, z: 0.8 },
-      { x: -20.5, z: 3.3 },
-      { x: -29.0, z: 0.8 },
-    ],
-  },
-  {
-    id: 'town_lina',
-    name: 'Lina',
-    coat: '#b8769c',
-    accent: '#f7efd8',
-    hair: '#3e3338',
-    skin: '#fbe4d4',
-    hat: 'kerchief',
-    speed: 1.3,
-    pauseSeconds: 4.5,
-    waypoints: [
-      { x: 14.8, z: -4.2 },
-      { x: 12.6, z: -19.8 },
-      { x: 7.4, z: -29.4 },
-      { x: 1.2, z: -41.2 },
-      { x: 7.4, z: -29.4 },
-      { x: 12.6, z: -19.8 },
+      { x: 88.0, z: 2.8 },
+      { x: 71.0, z: -3.2 },
+      { x: 61.0, z: -0.8 },
+      { x: 52.2, z: 3.8 },
+      { x: 45.8, z: 3.8 },
+      { x: 52.2, z: 3.8 },
+      { x: 61.0, z: -0.8 },
+      { x: 71.0, z: -3.2 },
     ],
   },
   {
@@ -463,17 +476,74 @@ export const TOWNSFOLK_ROUTES: TownsfolkRouteDef[] = [
     hair: '#965c33',
     skin: '#f6d4bc',
     hat: 'cap',
-    speed: 1.9,
-    pauseSeconds: 2.6,
+    speed: 2.2,
+    pauseSeconds: 0.8,
     waypoints: [
-      { x: 5.5, z: 6.2 },
-      { x: 11.4, z: 5.0 },
-      { x: 15.2, z: 9.8 },
-      { x: 7.2, z: 11.8 },
-      { x: 0.4, z: 9.4 },
-      { x: -5.8, z: 10.6 },
-      { x: -11.6, z: 6.2 },
-      { x: -5.8, z: 6.5 },
+      { x: 8.0, z: 6.2 },
+      { x: 18.0, z: 9.6 },
+      { x: 28.0, z: 12.2 },
+      { x: 38.0, z: 9.0 },
+      { x: 45.8, z: 3.8 },
+      { x: 38.0, z: 9.0 },
+      { x: 28.0, z: 12.2 },
+      { x: 18.0, z: 9.6 },
+    ],
+  },
+  {
+    id: 'town_wren',
+    name: 'Wren',
+    coat: '#d16d78',
+    accent: '#fff5de',
+    hair: '#4d3629',
+    skin: '#fae1cf',
+    hat: 'kerchief',
+    speed: 1.9,
+    pauseSeconds: 0.8,
+    waypoints: [
+      { x: -5.6, z: 6.8 },
+      { x: 0.0, z: 5.8 },
+      { x: 7.4, z: 6.5 },
+      { x: 10.0, z: 14.2 },
+      { x: 0.0, z: 11.0 },
+      { x: -10.0, z: 8.2 },
+    ],
+  },
+  {
+    id: 'town_bram',
+    name: 'Bram',
+    coat: '#5c7c9e',
+    accent: '#e8d7b9',
+    hair: '#4f3a2e',
+    skin: '#f0cdb2',
+    hat: 'straw',
+    speed: 1.95,
+    pauseSeconds: 1.0,
+    waypoints: [
+      { x: -81.0, z: -7.8 },
+      { x: -60.0, z: -2.6 },
+      { x: -48.0, z: 3.0 },
+      { x: -35.0, z: 8.4 },
+      { x: -48.0, z: 3.0 },
+      { x: -60.0, z: -2.6 },
+    ],
+  },
+  {
+    id: 'town_lina',
+    name: 'Lina',
+    coat: '#b8769c',
+    accent: '#f7efd8',
+    hair: '#3e3338',
+    skin: '#fbe4d4',
+    hat: 'bonnet',
+    speed: 1.85,
+    pauseSeconds: 1.0,
+    waypoints: [
+      { x: 14.0, z: -62.0 },
+      { x: 10.0, z: -76.0 },
+      { x: 3.0, z: -89.5 },
+      { x: 0.0, z: -98.5 },
+      { x: 3.0, z: -89.5 },
+      { x: 10.0, z: -76.0 },
     ],
   },
 ];
@@ -494,6 +564,16 @@ export const COLLIDERS: WorldCollider[] = [
   { kind: 'aabb', id: 'market_stall', x: MARKET_STALL_POS.x, z: MARKET_STALL_POS.z, halfW: 1.85, halfD: 1.05 },
   { kind: 'aabb', id: 'market_side_east', x: MARKET_SIDE_STALL_EAST.x, z: MARKET_SIDE_STALL_EAST.z, halfW: 1.15, halfD: 1.45 },
   { kind: 'aabb', id: 'market_side_west', x: MARKET_SIDE_STALL_WEST.x, z: MARKET_SIDE_STALL_WEST.z, halfW: 1.25, halfD: 1.05 },
+
+  // Scenic Village Cottages
+  ...VILLAGE_COTTAGES.map((c) => ({
+    kind: 'aabb' as const,
+    id: c.id,
+    x: c.x,
+    z: c.z,
+    halfW: 2.9,
+    halfD: 2.1,
+  })),
 
   // Barnaby's Timber Workshop
   { kind: 'aabb', id: 'workshop_building', x: WORKSHOP_BUILDING_POS.x, z: WORKSHOP_BUILDING_POS.z, halfW: 3.45, halfD: 2.55 },
@@ -588,16 +668,24 @@ export function isInsideClearZone(x: number, z: number, margin = 0.8): boolean {
   ) {
     return true;
   }
+  // Scenic background cottages
+  for (const c of VILLAGE_COTTAGES) {
+    if (Math.hypot(x - c.x, z - c.z) <= 5.2 + margin) return true;
+  }
   // Oakhaven Market Square plaza + stalls
-  if (Math.hypot(x - MARKET_PLAZA_CENTER.x, z - MARKET_PLAZA_CENTER.z) <= MARKET_PLAZA_RADIUS + 2.2 + margin) {
+  if (Math.hypot(x - MARKET_PLAZA_CENTER.x, z - MARKET_PLAZA_CENTER.z) <= MARKET_PLAZA_RADIUS + 2.4 + margin) {
     return true;
   }
-  if (Math.abs(x - MARKET_STALL_POS.x) <= 5.6 + margin && z >= -6.4 - margin && z <= 2.0 + margin) return true;
+  if (Math.abs(x - MARKET_STALL_POS.x) <= 5.8 + margin && z >= MARKET_STALL_POS.z - 4.0 - margin && z <= MARKET_STALL_POS.z + 4.5 + margin) {
+    return true;
+  }
   // Barnaby's Timber Workshop clearing + porch + lumber
-  if (Math.hypot(x - ZONES.workshop.center.x, z - ZONES.workshop.center.z) <= 9.0 + margin) return true;
-  if (x >= -51.0 - margin && x <= -36.5 + margin && z >= -11.5 - margin && z <= -1.2 + margin) return true;
+  if (Math.hypot(x - ZONES.workshop.center.x, z - ZONES.workshop.center.z) <= 9.6 + margin) return true;
+  if (x >= WORKSHOP_LUMBER_POS.x - 2.8 - margin && x <= WORKSHOP_BUILDING_POS.x + 6.0 + margin && z >= WORKSHOP_BUILDING_POS.z - 4.5 - margin && z <= WORKSHOP_BUILDING_POS.z + 6.0 + margin) {
+    return true;
+  }
   // Heart-Tree clearing + pond + bridge
-  if (Math.hypot(x - HEART_TREE_POS.x, z - (HEART_TREE_POS.z + 2.5)) <= 10.6 + margin) return true;
+  if (Math.hypot(x - HEART_TREE_POS.x, z - (HEART_TREE_POS.z + 2.5)) <= 10.8 + margin) return true;
   if (Math.hypot(x - POND_POS.x, z - POND_POS.z) <= POND_RADIUS + 2.4 + margin) return true;
   if (
     x >= BRIDGE_RECT.minX - 1.4 - margin &&
@@ -624,34 +712,34 @@ export function isInsideClearZone(x: number, z: number, margin = 0.8): boolean {
  * around the perimeter.
  */
 export function getTerrainHeight(x: number, z: number): number {
-  const flatMinX = WORLD_BOUNDS.minX + 8; // -58
-  const flatMaxX = WORLD_BOUNDS.maxX - 8; //  58
-  const flatMinZ = WORLD_BOUNDS.minZ + 8; // -66
-  const flatMaxZ = WORLD_BOUNDS.maxZ - 8; //  26
+  const flatMinX = WORLD_BOUNDS.minX + 10; // -114
+  const flatMaxX = WORLD_BOUNDS.maxX - 10; //  114
+  const flatMinZ = WORLD_BOUNDS.minZ + 10; // -126
+  const flatMaxZ = WORLD_BOUNDS.maxZ - 10; //   46
 
   const dx = x < flatMinX ? flatMinX - x : x > flatMaxX ? x - flatMaxX : 0;
   const dz = z < flatMinZ ? flatMinZ - z : z > flatMaxZ ? z - flatMaxZ : 0;
   const rimDist = Math.hypot(dx, dz);
   if (rimDist <= 0.001) return 0;
 
-  // Sweeping S-curve rolling pastoral hills rising smoothly over 34m
-  const t = Math.min(1, rimDist / 34);
+  // Sweeping S-curve rolling pastoral hills rising smoothly over 42m
+  const t = Math.min(1, rimDist / 42);
   const smooth = t * t * (3 - 2 * t);
-  const secondary = Math.min(1, Math.max(0, (rimDist - 12) / 36));
+  const secondary = Math.min(1, Math.max(0, (rimDist - 16) / 40));
   const undulation =
     1.0 +
-    0.32 * Math.sin(x * 0.062 + 0.7) +
-    0.26 * Math.cos(z * 0.068 - 0.5) +
-    0.16 * Math.sin((x + z) * 0.044);
-  return (smooth * 9.8 + secondary * secondary * 6.5) * Math.max(0.5, undulation);
+    0.32 * Math.sin(x * 0.055 + 0.7) +
+    0.26 * Math.cos(z * 0.06 - 0.5) +
+    0.16 * Math.sin((x + z) * 0.038);
+  return (smooth * 12.5 + secondary * secondary * 8.5) * Math.max(0.5, undulation);
 }
 
 /** Returns ground surface type for procedural footstep audio. */
 export function getSurfaceAt(x: number, z: number): 'grass' | 'stone' | 'wood' {
   if (isOnBridge(x, z)) return 'wood';
   // Farmhouse & Workshop porch aprons
-  if (Math.abs(x - FARMHOUSE_POS.x) <= 3.6 && z >= -6.5 && z <= -5.2) return 'wood';
-  if (Math.abs(x - WORKSHOP_BUILDING_POS.x) <= 3.5 && z >= -4.8 && z <= -3.2) return 'wood';
+  if (Math.abs(x - FARMHOUSE_POS.x) <= 3.6 && z >= FARMHOUSE_POS.z + 2.3 && z <= FARMHOUSE_POS.z + 3.6) return 'wood';
+  if (Math.abs(x - WORKSHOP_BUILDING_POS.x) <= 3.5 && z >= WORKSHOP_BUILDING_POS.z + 2.4 && z <= WORKSHOP_BUILDING_POS.z + 4.0) return 'wood';
   // Oakhaven Market Square cobble plaza
   if (Math.hypot(x - MARKET_PLAZA_CENTER.x, z - MARKET_PLAZA_CENTER.z) <= MARKET_PLAZA_RADIUS) {
     return 'stone';
