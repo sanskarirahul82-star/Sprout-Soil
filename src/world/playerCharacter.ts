@@ -7,24 +7,6 @@ import {
 } from './characterModelLoader';
 import { createFlatToonMaterial, getBlobShadowMaterial } from './toonMaterials';
 
-function createLanternHaloTexture(): THREE.CanvasTexture {
-  const size = 64;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d')!;
-  const grad = ctx.createRadialGradient(size / 2, size / 2, 2, size / 2, size / 2, size / 2);
-  grad.addColorStop(0, 'rgba(255, 232, 168, 0.92)');
-  grad.addColorStop(0.35, 'rgba(255, 192, 92, 0.45)');
-  grad.addColorStop(0.75, 'rgba(255, 146, 56, 0.10)');
-  grad.addColorStop(1, 'rgba(255, 146, 56, 0.0)');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, size, size);
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
 /**
  * Playable 3D character: Rowan.
  * Loads `./models/rowan.glb` via CharacterModelLoader (GLTFLoader + AnimationMixer)
@@ -44,8 +26,6 @@ export class PlayerCharacter {
   private disposed = false;
 
   private readonly lanternBulbMat: THREE.MeshToonMaterial;
-  private readonly lanternHalo: THREE.Sprite;
-  private readonly lanternHaloTex: THREE.CanvasTexture;
   private readonly lanternGroup = new THREE.Group();
 
   private readonly geometries: THREE.BufferGeometry[] = [];
@@ -115,22 +95,6 @@ export class PlayerCharacter {
     const lanternBase = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.045, 0.038, 0.022, 7)), ironMat);
     lanternBase.position.y = -0.044;
     this.lanternGroup.add(lanternCap, lanternGlass, lanternBase);
-
-    this.lanternHaloTex = createLanternHaloTexture();
-    this.lanternHalo = new THREE.Sprite(
-      trackMat(
-        new THREE.SpriteMaterial({
-          map: this.lanternHaloTex,
-          transparent: true,
-          opacity: 0,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false,
-          toneMapped: false,
-        })
-      )
-    );
-    this.lanternHalo.scale.set(0.72, 0.72, 1);
-    this.lanternGroup.add(this.lanternHalo);
     this.group.add(this.lanternGroup);
 
     // Load real rigged GLB model asynchronously; seamlessly replaces fallback rig on success
@@ -273,14 +237,10 @@ export class PlayerCharacter {
       this.lanternGroup.position.y = 0.72 + bodyOffsetY + bounce * 0.045 * r;
     }
 
-    // Warm lantern glow at dusk/night via emissive material + soft halo sprite
+    // Warm lantern glow at dusk/night via emissive material only
     const glowFactor = THREE.MathUtils.clamp((nightGlow - 0.15) / 0.65, 0, 1);
     const flicker = 0.92 + Math.sin(this.elapsed * 7.5) * 0.08;
     this.lanternBulbMat.emissiveIntensity = 0.18 + glowFactor * 1.55 * flicker;
-    const haloMat = this.lanternHalo.material as THREE.SpriteMaterial;
-    haloMat.opacity = glowFactor * 0.78 * flicker;
-    const haloScale = 0.6 + glowFactor * 0.42 * flicker;
-    this.lanternHalo.scale.set(haloScale, haloScale, 1);
 
     return stepped;
   }
@@ -291,6 +251,5 @@ export class PlayerCharacter {
     this.fallbackRig.dispose();
     for (let i = 0; i < this.geometries.length; i++) this.geometries[i].dispose();
     for (let i = 0; i < this.materials.length; i++) this.materials[i].dispose();
-    this.lanternHaloTex.dispose();
   }
 }

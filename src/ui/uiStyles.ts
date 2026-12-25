@@ -448,6 +448,11 @@ const OVERHAUL_CSS = /* css */ `
 }
 
 .ss-hud-zone-badge {
+  position: fixed;
+  top: calc(48px + var(--safe-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 18;
   pointer-events: none;
   display: inline-flex;
   align-items: center;
@@ -580,7 +585,7 @@ const OVERHAUL_CSS = /* css */ `
 
 /* Position banners cleanly below HUD */
 .zone-banner-wrap {
-  top: calc(52px + var(--safe-top));
+  top: calc(78px + var(--safe-top));
 }
 
 .toast-stack {
