@@ -51,7 +51,6 @@ import {
   type CottageDef,
   type PathSegmentDef,
   type RectBounds,
-  type SignpostDef,
 } from './worldLayout';
 
 export interface WorldPropsRefs {
@@ -83,28 +82,28 @@ interface SeasonPalette {
 
 const SEASON_PALETTES: Record<SeasonId, SeasonPalette> = {
   spring: {
-    ground: '#97c771',
-    bladeA: '#649e4b',
-    bladeB: '#bce278',
-    broadleaf: '#6ea855',
-    pine: '#4d8254',
-    blossom: '#f7bfd4',
-    fogMorning: '#dfeee4',
-    fogGolden: '#f0d8b2',
-    fogSunset: '#d49587',
-    fogNight: '#1f2f59',
+    ground: '#95b878',
+    bladeA: '#6b9452',
+    bladeB: '#bcd48a',
+    broadleaf: '#76a462',
+    pine: '#55825e',
+    blossom: '#f4c0cc',
+    fogMorning: '#ebeae0',
+    fogGolden: '#f4dec0',
+    fogSunset: '#dfa894',
+    fogNight: '#213057',
   },
   summer: {
-    ground: '#83b860',
-    bladeA: '#548e3f',
-    bladeB: '#a8d968',
-    broadleaf: '#5a9c4a',
-    pine: '#43784c',
-    blossom: '#a4cf72',
-    fogMorning: '#daeEE2',
-    fogGolden: '#f0d4a4',
-    fogSunset: '#d18e7e',
-    fogNight: '#1e2d55',
+    ground: '#88ad6c',
+    bladeA: '#5f8b4a',
+    bladeB: '#b0cd78',
+    broadleaf: '#649856',
+    pine: '#4a7a52',
+    blossom: '#aacb7e',
+    fogMorning: '#e6ece2',
+    fogGolden: '#f4dab2',
+    fogSunset: '#dba38e',
+    fogNight: '#202e54',
   },
   autumn: {
     ground: '#c2ab62',
@@ -285,7 +284,7 @@ function buildPathRibbonGeometry(seg: PathSegmentDef): THREE.BufferGeometry {
   const uvs: number[] = [];
   const indices: number[] = [];
 
-  const y = seg.surface === 'cobble' ? 0.020 : 0.016;
+  const y = seg.surface === 'cobble' ? 0.032 : 0.026;
   const halfBase = seg.width * 0.5;
   let arcLen = 0;
   let prev = curve.getPoint(0);
@@ -396,6 +395,7 @@ export class TerrainAndProps {
   private readonly chalkboardTex: THREE.CanvasTexture;
   private readonly fogColorScratch = new THREE.Color('#dfeee4');
   private readonly rainFogTint = new THREE.Color('#8094a3');
+  private readonly mistFogTint = new THREE.Color('#dbe6e8');
   private readonly warmLampColor = new THREE.Color('#ffd382');
   private readonly blossomLampColor = new THREE.Color('#ffb5d4');
   private readonly warmHaloColor = new THREE.Color('#ffbd66');
@@ -519,10 +519,8 @@ export class TerrainAndProps {
     // Soft dark blob shadows under major structures & Heart-Tree (fast shadowless grounding)
     this.addStructureBlobShadows();
 
-    // 7. Wooden Directional Signposts
-    for (const def of SIGNPOSTS) {
-      this.buildSignpost(def);
-    }
+    // 7. Batched Wooden Directional Signposts (InstancedMesh posts/caps/tufts)
+    this.buildSignpostsBatched();
 
     // 8. Warm Dusk Lanterns (emissive bulbs + additive halo sprites — ZERO PointLights for 60 FPS WebView!)
     const lanternBulbs: THREE.MeshBasicMaterial[] = [];
@@ -630,15 +628,15 @@ export class TerrainAndProps {
     const cobbleTex = getProceduralTexture('cobble', 1, 1);
     const dirtTex = getProceduralTexture('dirt', 1, 1);
 
-    const cobblePathMat = createToonMaterial({ color: '#f2eadc', map: cobbleTex });
+    const cobblePathMat = createToonMaterial({ color: '#f5ecda', map: cobbleTex });
     cobblePathMat.polygonOffset = true;
-    cobblePathMat.polygonOffsetFactor = -1;
-    cobblePathMat.polygonOffsetUnits = -2;
+    cobblePathMat.polygonOffsetFactor = -2;
+    cobblePathMat.polygonOffsetUnits = -4;
 
-    const dirtPathMat = createToonMaterial({ color: '#ead5b4', map: dirtTex });
+    const dirtPathMat = createToonMaterial({ color: '#eedab8', map: dirtTex });
     dirtPathMat.polygonOffset = true;
-    dirtPathMat.polygonOffsetFactor = -1;
-    dirtPathMat.polygonOffsetUnits = -2;
+    dirtPathMat.polygonOffsetFactor = -2;
+    dirtPathMat.polygonOffsetUnits = -3;
 
     for (const seg of PATH_SEGMENTS) {
       const geo = buildPathRibbonGeometry(seg);
@@ -1425,23 +1423,86 @@ export class TerrainAndProps {
     cg.name = 'compost_bin';
     cg.position.copy(pos);
 
-    const binMat = createToonMaterial({
-      color: '#91603b',
-      map: getProceduralTexture('timber', 1.5, 1),
+    const plankMat = createToonMaterial({
+      color: '#cf945c',
+      map: getProceduralTexture('timber', 1.4, 0.4),
     });
-    const bin = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.7, 0.9), binMat);
-    bin.position.y = 0.35;
-    bin.castShadow = false;
-    bin.receiveShadow = false;
-    cg.add(bin);
+    const postMat = createToonMaterial({
+      color: '#9b6438',
+      map: getProceduralTexture('timber', 0.5, 0.8),
+    });
+    const trimMat = createFlatToonMaterial('#e5b882');
+    const inkMat = new THREE.MeshBasicMaterial({ color: '#4d301d' });
 
-    const mulch = new THREE.Mesh(
-      new THREE.SphereGeometry(0.45, 9, 6),
-      createToonMaterial({ color: '#543521', map: getProceduralTexture('soilWet', 1, 1) })
-    );
-    mulch.scale.set(1.1, 0.32, 0.85);
-    mulch.position.y = 0.68;
-    cg.add(mulch);
+    const w = 1.24;
+    const d = 0.94;
+    const postGeo = new THREE.BoxGeometry(0.12, 0.78, 0.12);
+    const capGeo = new THREE.BoxGeometry(0.155, 0.05, 0.155);
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        const post = new THREE.Mesh(postGeo, postMat);
+        post.position.set(sx * (w / 2 - 0.05), 0.39, sz * (d / 2 - 0.05));
+        const cap = new THREE.Mesh(capGeo, trimMat);
+        cap.position.set(sx * (w / 2 - 0.05), 0.79, sz * (d / 2 - 0.05));
+        cg.add(post, cap);
+      }
+    }
+
+    // 3 stacked horizontal plank slats with dark-brown ink gap lines
+    const slatHGeo = new THREE.BoxGeometry(w - 0.1, 0.175, 0.075);
+    const slatVGeo = new THREE.BoxGeometry(0.075, 0.175, d - 0.1);
+    const seamHGeo = new THREE.BoxGeometry(w - 0.08, 0.02, 0.085);
+    const seamVGeo = new THREE.BoxGeometry(0.085, 0.02, d - 0.08);
+    const ys = [0.14, 0.36, 0.58];
+    for (let i = 0; i < ys.length; i++) {
+      const y = ys[i];
+      const mat = i % 2 === 0 ? postMat : plankMat;
+      for (const sz of [-1, 1]) {
+        const sh = new THREE.Mesh(slatHGeo, mat);
+        sh.position.set(0, y, sz * (d / 2 - 0.05));
+        cg.add(sh);
+        if (i < 2) {
+          const seam = new THREE.Mesh(seamHGeo, inkMat);
+          seam.position.set(0, y + 0.11, sz * (d / 2 - 0.05));
+          cg.add(seam);
+        }
+      }
+      for (const sx of [-1, 1]) {
+        const sv = new THREE.Mesh(slatVGeo, mat);
+        sv.position.set(sx * (w / 2 - 0.05), y, 0);
+        cg.add(sv);
+        if (i < 2) {
+          const seam = new THREE.Mesh(seamVGeo, inkMat);
+          seam.position.set(sx * (w / 2 - 0.05), y + 0.11, 0);
+          cg.add(seam);
+        }
+      }
+    }
+
+    // Rich dark compost soil core & mounded mulch inside
+    const mulchMat = createToonMaterial({ color: '#543521', map: getProceduralTexture('soilWet', 1, 1) });
+    mulchMat.polygonOffset = true;
+    mulchMat.polygonOffsetFactor = -1;
+    mulchMat.polygonOffsetUnits = -2;
+    const core = new THREE.Mesh(new THREE.BoxGeometry(w - 0.16, 0.52, d - 0.16), mulchMat);
+    core.position.y = 0.28;
+    const mulch = new THREE.Mesh(new THREE.SphereGeometry(0.46, 9, 6), mulchMat);
+    mulch.scale.set(1.12, 0.34, 0.86);
+    mulch.position.y = 0.6;
+    cg.add(core, mulch);
+
+    // Leaning cozy wooden-handle garden shovel on right side
+    const shovel = new THREE.Group();
+    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.028, 0.92, 6), trimMat);
+    handle.position.y = 0.46;
+    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.04, 0.04), postMat);
+    grip.position.y = 0.92;
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.2, 0.025), createFlatToonMaterial('#7c8791'));
+    blade.position.y = 0.08;
+    shovel.add(handle, grip, blade);
+    shovel.position.set(w / 2 + 0.14, 0.02, 0.12);
+    shovel.rotation.z = 0.24;
+    cg.add(shovel);
 
     this.group.add(cg);
   }
@@ -2520,44 +2581,67 @@ export class TerrainAndProps {
     return water;
   }
 
-  private buildSignpost(def: SignpostDef): void {
-    const sg = new THREE.Group();
-    sg.name = `signpost_${def.id}`;
-    sg.position.set(def.x, getTerrainHeight(def.x, def.z), def.z);
-    sg.rotation.y = def.yaw;
+  private buildSignpostsBatched(): void {
+    if (SIGNPOSTS.length === 0) return;
 
-    const wood = createToonMaterial({ color: '#875734', map: getProceduralTexture('timber', 1, 2) });
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.09, 1.62, 8), wood);
-    post.position.y = 0.81;
-    post.castShadow = false;
-    sg.add(post);
+    const wood = createToonMaterial({ color: '#9f683a', map: getProceduralTexture('timber', 1, 2) });
+    const capMat = createToonMaterial({ color: '#d86c48', map: getProceduralTexture('roofTile', 1, 1) });
+    const tuftMat = createFlatToonMaterial('#7ea562');
 
-    const tex = makeSignBoardTexture(def.title);
-    this.signTextures.push(tex);
-    const boardMat = createToonMaterial({ color: '#ffffff', map: tex });
-    const board = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.54, 0.09), boardMat);
-    board.position.set(0, 1.26, 0.08);
-    board.castShadow = false;
-    sg.add(board);
+    const postGeo = new THREE.CylinderGeometry(0.075, 0.09, 1.62, 8);
+    const capGeo = new THREE.ConeGeometry(0.31, 0.24, 4);
+    const tuftGeo = new THREE.SphereGeometry(0.14, 6, 5);
+    const boardGeo = new THREE.BoxGeometry(1.42, 0.54, 0.09);
 
-    const cap = new THREE.Mesh(
-      new THREE.ConeGeometry(0.29, 0.22, 4),
-      createToonMaterial({ color: '#b55e44', map: getProceduralTexture('roofTile', 1, 1) })
-    );
-    cap.rotation.y = Math.PI / 4;
-    cap.position.y = 1.68;
-    sg.add(cap);
+    const postInst = new THREE.InstancedMesh(postGeo, wood, SIGNPOSTS.length);
+    const capInst = new THREE.InstancedMesh(capGeo, capMat, SIGNPOSTS.length);
+    const tuftInst = new THREE.InstancedMesh(tuftGeo, tuftMat, SIGNPOSTS.length);
+    postInst.name = 'signposts_posts_inst';
+    capInst.name = 'signposts_caps_inst';
+    tuftInst.name = 'signposts_tufts_inst';
 
-    // Little flower tuft beside signpost base for charm
-    const tuft = new THREE.Mesh(
-      new THREE.SphereGeometry(0.14, 6, 5),
-      createFlatToonMaterial('#73a858')
-    );
-    tuft.position.set(0.22, 0.08, 0.14);
-    tuft.scale.set(1.2, 0.65, 1.2);
-    sg.add(tuft);
+    const dummy = new THREE.Object3D();
+    for (let i = 0; i < SIGNPOSTS.length; i++) {
+      const def = SIGNPOSTS[i];
+      const gy = getTerrainHeight(def.x, def.z);
+      const cy = Math.cos(def.yaw);
+      const sy = Math.sin(def.yaw);
 
-    this.group.add(sg);
+      // Post
+      dummy.position.set(def.x, gy + 0.81, def.z);
+      dummy.rotation.set(0, def.yaw, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      postInst.setMatrixAt(i, dummy.matrix);
+
+      // Terracotta roof cap
+      dummy.position.set(def.x, gy + 1.68, def.z);
+      dummy.rotation.set(0, def.yaw + Math.PI / 4, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      capInst.setMatrixAt(i, dummy.matrix);
+
+      // Base grass tuft (rotated local offset 0.22, 0.08, 0.14)
+      dummy.position.set(def.x + 0.22 * cy + 0.14 * sy, gy + 0.08, def.z - 0.22 * sy + 0.14 * cy);
+      dummy.rotation.set(0, def.yaw, 0);
+      dummy.scale.set(1.2, 0.65, 1.2);
+      dummy.updateMatrix();
+      tuftInst.setMatrixAt(i, dummy.matrix);
+
+      // Unique painted signboard face
+      const tex = makeSignBoardTexture(def.title);
+      this.signTextures.push(tex);
+      const board = new THREE.Mesh(boardGeo, createToonMaterial({ color: '#fff8ea', map: tex }));
+      board.name = `signpost_${def.id}`;
+      board.position.set(def.x + 0.08 * sy, gy + 1.26, def.z + 0.08 * cy);
+      board.rotation.y = def.yaw;
+      this.group.add(board);
+    }
+
+    postInst.instanceMatrix.needsUpdate = true;
+    capInst.instanceMatrix.needsUpdate = true;
+    tuftInst.instanceMatrix.needsUpdate = true;
+    this.group.add(postInst, capInst, tuftInst);
   }
 
   private buildLantern(pos: THREE.Vector3): {
@@ -3139,7 +3223,7 @@ export class TerrainAndProps {
     this.fogColorScratch.set(baseFogHex);
     if (isRain) this.fogColorScratch.lerp(this.rainFogTint, 0.56);
     else if (isDrizzle) this.fogColorScratch.lerp(this.rainFogTint, 0.32);
-    else if (isMist) this.fogColorScratch.lerp(new THREE.Color('#dbe6e8'), 0.48);
+    else if (isMist) this.fogColorScratch.lerp(this.mistFogTint, 0.48);
     this.grassMat.uniforms.uFogColor.value.copy(this.fogColorScratch);
     const grassFogDensity = isRain
       ? 0.0095

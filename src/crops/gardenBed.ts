@@ -8,14 +8,16 @@ const BED_SIZE = 1.72;
 const SOIL_SIZE = 1.46;
 const SIGN_INTERACT_RANGE_SQ = 2.2 * 2.2;
 
-const drySoilColor = new THREE.Color('#c8aa8c');
-const untilledSoilColor = new THREE.Color('#aa9278');
-const wetSoilColor = new THREE.Color('#6f4f38');
-const fertTintColor = new THREE.Color('#8e7a52');
+const drySoilColor = new THREE.Color('#b6926c');
+const untilledSoilColor = new THREE.Color('#9c7f62');
+const wetSoilColor = new THREE.Color('#5a3c26');
+const fertTintColor = new THREE.Color('#7d6944');
 
 let sharedMats: {
   woodMat: THREE.MeshToonMaterial;
   woodDarkMat: THREE.MeshToonMaterial;
+  woodTrimMat: THREE.MeshToonMaterial;
+  inkSeamMat: THREE.MeshBasicMaterial;
   lockedFrameMat: THREE.MeshToonMaterial;
   stakeMat: THREE.MeshToonMaterial;
   weedMatA: THREE.MeshToonMaterial;
@@ -29,18 +31,20 @@ let sharedMats: {
 
 function getSharedMats() {
   if (sharedMats) return sharedMats;
-  const timberRailTex = getProceduralTexture('timber', 2.0, 0.45);
-  const timberPostTex = getProceduralTexture('timber', 0.5, 0.6);
+  const timberRailTex = getProceduralTexture('timber', 2.0, 0.35);
+  const timberPostTex = getProceduralTexture('timber', 0.5, 0.65);
   sharedMats = {
-    woodMat: createToonMaterial({ color: '#c48f62', map: timberRailTex, rimStrength: 0.16 }),
-    woodDarkMat: createToonMaterial({ color: '#9c6842', map: timberPostTex, rimStrength: 0.18 }),
-    lockedFrameMat: createFlatToonMaterial('#d9c5a2', { transparent: true, opacity: 0.42 }),
-    stakeMat: createToonMaterial({ color: '#b58458', map: timberPostTex }),
-    weedMatA: createFlatToonMaterial('#5c8a3e', { rimStrength: 0.18 }),
-    weedMatB: createFlatToonMaterial('#7ea84c', { rimStrength: 0.18 }),
-    stoneMat: createToonMaterial({ color: '#b5b2a8', map: getProceduralTexture('mossStone', 0.8, 0.8) }),
-    copperMat: createFlatToonMaterial('#d6844f', { rimStrength: 0.34, rimColor: '#ffdcb8' }),
-    brassMat: createFlatToonMaterial('#f0c259', { rimStrength: 0.4, rimColor: '#fff2b8' }),
+    woodMat: createToonMaterial({ color: '#cf955e', map: timberRailTex, rimStrength: 0.08 }),
+    woodDarkMat: createToonMaterial({ color: '#9f683a', map: timberPostTex, rimStrength: 0.08 }),
+    woodTrimMat: createToonMaterial({ color: '#e2b27c', map: timberRailTex, rimStrength: 0.06 }),
+    inkSeamMat: new THREE.MeshBasicMaterial({ color: '#4d301d' }),
+    lockedFrameMat: createFlatToonMaterial('#e7d3ad', { transparent: true, opacity: 0.48 }),
+    stakeMat: createToonMaterial({ color: '#c48d56', map: timberPostTex }),
+    weedMatA: createFlatToonMaterial('#5f8a42', { rimStrength: 0.08 }),
+    weedMatB: createFlatToonMaterial('#81a852', { rimStrength: 0.08 }),
+    stoneMat: createToonMaterial({ color: '#c4bba8', map: getProceduralTexture('mossStone', 0.8, 0.8) }),
+    copperMat: createFlatToonMaterial('#d97f4c', { rimStrength: 0.24, rimColor: '#ffe2be' }),
+    brassMat: createFlatToonMaterial('#f0c259', { rimStrength: 0.28, rimColor: '#fff2b8' }),
     soilDryTex: getProceduralTexture('soilDry', 1, 1),
     soilWetTex: getProceduralTexture('soilWet', 1, 1),
   };
@@ -131,68 +135,92 @@ export class GardenBedView {
     this.group.position.copy(position);
     this.group.name = `bed_${data.id}`;
 
-    // Built raised cedar frame (proportional at GRID_SPACING = 2.05)
-    const railGeoH = new THREE.BoxGeometry(BED_SIZE, 0.27, 0.135);
-    const railGeoV = new THREE.BoxGeometry(0.135, 0.27, BED_SIZE - 0.25);
-    const postGeo = new THREE.BoxGeometry(0.175, 0.35, 0.175);
+    // Crafted multi-plank storybook wooden planter box (proportional at GRID_SPACING = 2.05)
+    const plankGeoH = new THREE.BoxGeometry(BED_SIZE - 0.12, 0.122, 0.12);
+    const plankGeoV = new THREE.BoxGeometry(0.12, 0.122, BED_SIZE - 0.24);
+    const lipGeoH = new THREE.BoxGeometry(BED_SIZE + 0.04, 0.04, 0.165);
+    const lipGeoV = new THREE.BoxGeometry(0.165, 0.04, BED_SIZE - 0.2);
+    const seamGeoH = new THREE.BoxGeometry(BED_SIZE - 0.1, 0.016, 0.13);
+    const seamGeoV = new THREE.BoxGeometry(0.13, 0.016, BED_SIZE - 0.22);
+    const postGeo = new THREE.BoxGeometry(0.185, 0.34, 0.185);
+    const capGeo = new THREE.BoxGeometry(0.225, 0.055, 0.225);
 
-    const north = new THREE.Mesh(railGeoH, mats.woodMat);
-    north.position.set(0, 0.135, -BED_SIZE / 2 + 0.0675);
-    north.castShadow = false;
-    north.receiveShadow = false;
-    const south = north.clone();
-    south.position.z = BED_SIZE / 2 - 0.0675;
-
-    const west = new THREE.Mesh(railGeoV, mats.woodMat);
-    west.position.set(-BED_SIZE / 2 + 0.0675, 0.135, 0);
-    west.castShadow = false;
-    west.receiveShadow = false;
-    const east = west.clone();
-    east.position.x = BED_SIZE / 2 - 0.0675;
-
-    this.frameGroup.add(north, south, west, east);
+    const railOff = BED_SIZE / 2 - 0.068;
+    for (const sz of [-1, 1]) {
+      const pLo = new THREE.Mesh(plankGeoH, mats.woodDarkMat);
+      pLo.position.set(0, 0.07, sz * railOff);
+      const pHi = new THREE.Mesh(plankGeoH, mats.woodMat);
+      pHi.position.set(0, 0.205, sz * railOff);
+      const seam = new THREE.Mesh(seamGeoH, mats.inkSeamMat);
+      seam.position.set(0, 0.138, sz * railOff);
+      const lip = new THREE.Mesh(lipGeoH, mats.woodTrimMat);
+      lip.position.set(0, 0.282, sz * railOff);
+      this.frameGroup.add(pLo, pHi, seam, lip);
+    }
+    for (const sx of [-1, 1]) {
+      const pLo = new THREE.Mesh(plankGeoV, mats.woodDarkMat);
+      pLo.position.set(sx * railOff, 0.07, 0);
+      const pHi = new THREE.Mesh(plankGeoV, mats.woodMat);
+      pHi.position.set(sx * railOff, 0.205, 0);
+      const seam = new THREE.Mesh(seamGeoV, mats.inkSeamMat);
+      seam.position.set(sx * railOff, 0.138, 0);
+      const lip = new THREE.Mesh(lipGeoV, mats.woodTrimMat);
+      lip.position.set(sx * railOff, 0.282, 0);
+      this.frameGroup.add(pLo, pHi, seam, lip);
+    }
 
     for (const sx of [-1, 1]) {
       for (const sz of [-1, 1]) {
         const post = new THREE.Mesh(postGeo, mats.woodDarkMat);
-        post.position.set(sx * (BED_SIZE / 2 - 0.06), 0.175, sz * (BED_SIZE / 2 - 0.06));
-        post.castShadow = false;
-        post.receiveShadow = false;
-        this.frameGroup.add(post);
+        post.position.set(sx * (BED_SIZE / 2 - 0.065), 0.17, sz * (BED_SIZE / 2 - 0.065));
+        const cap = new THREE.Mesh(capGeo, mats.woodTrimMat);
+        cap.position.set(sx * (BED_SIZE / 2 - 0.065), 0.355, sz * (BED_SIZE / 2 - 0.065));
+        this.frameGroup.add(post, cap);
       }
     }
     this.group.add(this.frameGroup);
 
-    // Locked stake plot outline
-    const outline = new THREE.Mesh(new THREE.BoxGeometry(BED_SIZE - 0.08, 0.04, BED_SIZE - 0.08), mats.lockedFrameMat);
-    outline.position.y = 0.02;
+    // Locked stake plot outline with cozy twine ropes
+    const outline = new THREE.Mesh(new THREE.BoxGeometry(BED_SIZE - 0.12, 0.025, BED_SIZE - 0.12), mats.lockedFrameMat);
+    outline.position.y = 0.024;
     this.lockedGroup.add(outline);
-    const stakeGeo = new THREE.CylinderGeometry(0.036, 0.046, 0.44, 6);
+    const stakeGeo = new THREE.CylinderGeometry(0.036, 0.048, 0.44, 6);
+    const ropeGeoH = new THREE.BoxGeometry(1.48, 0.024, 0.024);
+    const ropeGeoV = new THREE.BoxGeometry(0.024, 0.024, 1.48);
     for (const sx of [-1, 1]) {
       for (const sz of [-1, 1]) {
         const st = new THREE.Mesh(stakeGeo, mats.stakeMat);
         st.position.set(sx * 0.74, 0.22, sz * 0.74);
-        st.castShadow = false;
         this.lockedGroup.add(st);
       }
     }
+    for (const s of [-0.74, 0.74]) {
+      const rh = new THREE.Mesh(ropeGeoH, mats.woodTrimMat);
+      rh.position.set(0, 0.33, s);
+      const rv = new THREE.Mesh(ropeGeoV, mats.woodTrimMat);
+      rv.position.set(s, 0.33, 0);
+      this.lockedGroup.add(rh, rv);
+    }
     this.group.add(this.lockedGroup);
 
-    // Soil block with procedural tilled soil texture (dry <-> wet swap)
+    // Soil block with procedural rich tilled soil texture + polygonOffset (prevents z-fighting)
     this.soilMat = createToonMaterial({
       color: drySoilColor.clone(),
       map: mats.soilDryTex,
     });
-    this.soilMesh = new THREE.Mesh(new THREE.BoxGeometry(SOIL_SIZE, 0.22, SOIL_SIZE), this.soilMat);
-    this.soilMesh.position.y = 0.12;
+    this.soilMat.polygonOffset = true;
+    this.soilMat.polygonOffsetFactor = -1;
+    this.soilMat.polygonOffsetUnits = -2;
+    this.soilMesh = new THREE.Mesh(new THREE.BoxGeometry(SOIL_SIZE, 0.21, SOIL_SIZE), this.soilMat);
+    this.soilMesh.position.y = 0.125;
     this.soilMesh.receiveShadow = false;
     this.frameGroup.add(this.soilMesh);
 
-    // Tilled furrows
-    const furrowGeo = new THREE.BoxGeometry(SOIL_SIZE - 0.12, 0.046, 0.145);
+    // Tilled rounded soil ridges cleanly raised above soil block
+    const furrowGeo = new THREE.BoxGeometry(SOIL_SIZE - 0.1, 0.055, 0.155);
     for (let i = -2; i <= 2; i++) {
       const f = new THREE.Mesh(furrowGeo, this.soilMat);
-      f.position.set(0, 0.24, i * 0.245);
+      f.position.set(0, 0.248, i * 0.245);
       f.receiveShadow = false;
       this.furrowsGroup.add(f);
     }
@@ -200,7 +228,7 @@ export class GardenBedView {
 
     // Weeds
     this.weedsGroup = buildWeedClump();
-    this.weedsGroup.position.y = 0.23;
+    this.weedsGroup.position.y = 0.24;
     this.frameGroup.add(this.weedsGroup);
 
     // Crop container

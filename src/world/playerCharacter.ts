@@ -101,9 +101,9 @@ export class PlayerCharacter {
     void CharacterModelLoader.loadCharacter({
       url: './models/rowan.glb',
       targetHeight: 1.62,
-      rimColor: '#ffe0b3',
-      rimStrength: 0.26,
-      colorTint: '#fff8ec',
+      rimColor: '#fff6e3',
+      rimStrength: 0,
+      colorTint: '#fffaf2',
     })
       .then((handle) => {
         if (this.disposed) {

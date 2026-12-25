@@ -280,29 +280,57 @@ export class Phase2WorldSystem {
     shadow.position.y = 0.03;
     root.add(shadow);
 
-    // Locked stake footprint
+    // Locked stake crafting plinth (crafted silhouette instead of flat box)
     const lockedGroup = new THREE.Group();
-    const pallet = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.08, 1.0), timberMat);
-    pallet.position.y = 0.04;
-    lockedGroup.add(pallet);
+    const inkMat = new THREE.MeshBasicMaterial({ color: '#4d301d' });
+    const trimMat = createFlatToonMaterial('#e5b780');
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.06, 1.02), timberMat);
+    deck.position.y = 0.032;
+    const deckTrim = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.04, 1.08), darkWood);
+    deckTrim.position.y = 0.02;
+    lockedGroup.add(deckTrim, deck);
+    const lStakeGeo = new THREE.CylinderGeometry(0.035, 0.045, 0.36, 6);
+    for (const sx of [-0.52, 0.52]) {
+      for (const sz of [-0.46, 0.46]) {
+        const st = new THREE.Mesh(lStakeGeo, darkWood);
+        st.position.set(sx, 0.18, sz);
+        lockedGroup.add(st);
+      }
+    }
     const labelMap: Record<ArtisanMachineId, string> = {
       jam_maker: 'JAM',
       tea_dryer: 'TEA',
       flour_mill: 'MILL',
       seed_maker: 'SEED',
     };
-    const lockBadge = makeBadgeSprite(`+${labelMap[id]}`, '#f5ebd6', '#9e7246');
+    const lockBadge = makeBadgeSprite(`+${labelMap[id]}`, '#fff6e3', '#9e6b3d', '#4d301d');
     this.texturesToDispose.push((lockBadge.material as THREE.SpriteMaterial).map!);
     lockBadge.position.y = 0.72;
     lockBadge.scale.set(0.84, 0.42, 1);
     lockedGroup.add(lockBadge);
     root.add(lockedGroup);
 
-    // Built machine
+    // Built machine crafted workbench (4 corner legs, slatted apron, ink seam, overhanging top)
     const builtGroup = new THREE.Group();
-    const base = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.65, 1.02), timberMat);
-    base.position.y = 0.33;
-    builtGroup.add(base);
+    const legGeo = new THREE.BoxGeometry(0.14, 0.62, 0.14);
+    for (const sx of [-0.5, 0.5]) {
+      for (const sz of [-0.43, 0.43]) {
+        const leg = new THREE.Mesh(legGeo, darkWood);
+        leg.position.set(sx, 0.31, sz);
+        builtGroup.add(leg);
+      }
+    }
+    const apronLo = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.2, 0.84), darkWood);
+    apronLo.position.y = 0.22;
+    const apronSeam = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.02, 0.86), inkMat);
+    apronSeam.position.y = 0.33;
+    const apronHi = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.22, 0.84), timberMat);
+    apronHi.position.y = 0.45;
+    const counter = new THREE.Mesh(new THREE.BoxGeometry(1.26, 0.09, 1.12), trimMat);
+    counter.position.y = 0.635;
+    const counterRim = new THREE.Mesh(new THREE.BoxGeometry(1.28, 0.024, 1.14), inkMat);
+    counterRim.position.y = 0.585;
+    builtGroup.add(apronLo, apronSeam, apronHi, counterRim, counter);
 
     const spinner = new THREE.Group();
     spinner.position.y = 0.7;
@@ -546,17 +574,58 @@ export class Phase2WorldSystem {
   }
 
   private buildDeedSign(target: THREE.Group, label: string, darkWood: THREE.Material): void {
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.075, 1.1, 6), darkWood);
-    post.position.y = 0.55;
-    const board = new THREE.Mesh(
-      new THREE.BoxGeometry(1.15, 0.55, 0.08),
-      createFlatToonMaterial('#e6d2ab')
-    );
-    board.position.y = 1.05;
-    const badge = makeBadgeSprite(label, '#fff5d6', '#b8832c', '#5e3c0e');
+    const warmWood = createToonMaterial({
+      color: '#cf955e',
+      map: getProceduralTexture('timber', 1.2, 0.6),
+    });
+    const creamBoard = createFlatToonMaterial('#fff5df');
+    const roofMat = createToonMaterial({
+      color: '#d86c48',
+      map: getProceduralTexture('roofTile', 1.2, 0.8),
+    });
+    const inkMat = new THREE.MeshBasicMaterial({ color: '#4d301d' });
+
+    // Twin chamfered side posts for sturdy cottage silhouette
+    const postGeo = new THREE.BoxGeometry(0.11, 1.56, 0.11);
+    const postL = new THREE.Mesh(postGeo, darkWood);
+    postL.position.set(-0.56, 0.78, 0);
+    const postR = new THREE.Mesh(postGeo, darkWood);
+    postR.position.set(0.56, 0.78, 0);
+
+    // Ink-framed signboard with warm parchment inset
+    const boardFrame = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.64, 0.11), inkMat);
+    boardFrame.position.y = 1.08;
+    const boardWood = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.58, 0.125), warmWood);
+    boardWood.position.y = 1.08;
+    const boardFace = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.44, 0.14), creamBoard);
+    boardFace.position.y = 1.08;
+
+    // Crossbeam + pitched terracotta mini-roof cap
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.1, 0.18), darkWood);
+    beam.position.y = 1.52;
+    const roofSlopeGeo = new THREE.BoxGeometry(1.62, 0.08, 0.34);
+    const roofF = new THREE.Mesh(roofSlopeGeo, roofMat);
+    roofF.position.set(0, 1.66, 0.11);
+    roofF.rotation.x = 0.55;
+    const roofB = new THREE.Mesh(roofSlopeGeo, roofMat);
+    roofB.position.set(0, 1.66, -0.11);
+    roofB.rotation.x = -0.55;
+    const ridge = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.06, 0.08), darkWood);
+    ridge.position.y = 1.75;
+
+    // Cozy base tuft & pebbles
+    const tuftMat = createFlatToonMaterial('#7ea562');
+    const tuftA = new THREE.Mesh(new THREE.SphereGeometry(0.18, 6, 5), tuftMat);
+    tuftA.scale.set(1.3, 0.55, 1.0);
+    tuftA.position.set(-0.56, 0.06, 0.14);
+    const tuftB = new THREE.Mesh(new THREE.SphereGeometry(0.15, 6, 5), tuftMat);
+    tuftB.scale.set(1.2, 0.55, 0.9);
+    tuftB.position.set(0.58, 0.05, 0.12);
+
+    const badge = makeBadgeSprite(label, '#fff6e3', '#a86f34', '#4d301d');
     this.texturesToDispose.push((badge.material as THREE.SpriteMaterial).map!);
-    badge.position.y = 1.62;
-    target.add(post, board, badge);
+    badge.position.y = 2.1;
+    target.add(postL, postR, boardFrame, boardWood, boardFace, beam, roofF, roofB, ridge, tuftA, tuftB, badge);
   }
 
   private buildInstancedSteppingStones(stoneMat: THREE.Material): THREE.InstancedMesh {
