@@ -1912,6 +1912,19 @@ const OVERHAUL_CSS = /* css */ `
     height: 48px;
   }
 }
+
+/* Phase 2 Landscape-First Mobile Touch Targets (44px+) */
+.sheet-tab,
+.sheet-body .btn,
+.sheet-close,
+.mg-action-btn,
+.mg-close {
+  min-height: 44px;
+  min-width: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
 `;
 
 export function injectUiStyles(): void {

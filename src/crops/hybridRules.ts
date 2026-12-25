@@ -24,6 +24,20 @@ export const HYBRID_RECIPES: HybridRecipe[] = [
     hint: 'Let Sunbeam Bloom and Calm Lavender share a warm breeze.',
   },
   {
+    resultId: 'aurora_tulip',
+    parentA: 'tulip',
+    parentB: 'lavender',
+    baseChance: 0.46,
+    hint: 'Pair Spring Tulip beside Calm Lavender for a rare Aurora Tulip (Mei loves it!).',
+  },
+  {
+    resultId: 'crimson_lotus',
+    parentA: 'rose',
+    parentB: 'sunflower',
+    baseChance: 0.42,
+    hint: 'Grow Briar Rose next to Sunbeam Bloom to discover Crimson Lotus.',
+  },
+  {
     resultId: 'ambersquash',
     parentA: 'pumpkin',
     parentB: 'corn',

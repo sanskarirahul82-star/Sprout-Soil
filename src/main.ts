@@ -10,10 +10,29 @@ import { tickSimulation } from './systems/automation';
 import { AudioManager } from './systems/audio';
 import {
   generateDailyContracts,
+  generatePortBulkContract,
   getCropSellPrice,
   getSeedBuyPrice,
+  rollCropOfTheDay,
   rollDailyMarket,
 } from './systems/economy';
+import {
+  ARTISAN_MACHINES,
+  COOKING_RECIPES,
+  FRUIT_TREES,
+  ROOF_PALETTES,
+  TOOL_TIER_NAMES,
+  getBasketUpgradeCost,
+  getDecorCost,
+  getExpansionCost,
+  getHoeUpgradeCost,
+  getMachineInputs,
+  getMachineUnlockCost,
+  getPantryItem,
+  getPantrySellPrice,
+  getScarecrowCost,
+  isHybridFlower,
+} from './systems/phase2Data';
 import { hapticAction, hapticHarvest, hapticSparkle, hapticTap, setHapticsEnabled } from './systems/haptics';
 import { otaUpdater } from './systems/otaUpdater';
 import { COSMETIC_COSTS, getPrestigeProgress } from './systems/prestige';
@@ -37,6 +56,7 @@ import type { InteractTarget } from './world/interactionSystem';
 import { getTimePhase } from './world/skyWeather';
 import {
   DELIVERY_PORT_POS,
+  FORAGE_NODES,
   HEART_TREE_INTERACT_POS,
   MAILBOX_POS,
   MARKET_PLAZA_CENTER,
@@ -368,6 +388,40 @@ const ui = new UiManager(uiRoot, {
     saveGame(state);
     renderUi();
   },
+  sellGoldCrop: (cropId, all) => {
+    const have = state.goldHarvested[cropId] ?? 0;
+    if (have <= 0) return;
+    const qty = all ? have : 1;
+    const earned = Math.round(getCropSellPrice(cropId, state) * 1.8) * qty;
+    state.goldHarvested[cropId] = have - qty;
+    if (state.goldHarvested[cropId] <= 0) delete state.goldHarvested[cropId];
+    state.coins += earned;
+    state.stats.totalCoinsEarned += earned;
+    state.stats.lifetimeCoinsEarned += earned;
+    state.dailyLedger.coinsEarned += earned;
+    audio.playCoin();
+    void hapticHarvest();
+    ui.showToast(`Sold ${qty}× Gold ${getCrop(cropId)?.name ?? cropId} for ${earned}c!`);
+    saveGame(state);
+    renderUi();
+  },
+  sellPantryItem: (itemId, all) => {
+    const have = state.pantry[itemId] ?? 0;
+    if (have <= 0) return;
+    const qty = all ? have : 1;
+    const earned = getPantrySellPrice(itemId, state) * qty;
+    state.pantry[itemId] = have - qty;
+    if (state.pantry[itemId] <= 0) delete state.pantry[itemId];
+    state.coins += earned;
+    state.stats.totalCoinsEarned += earned;
+    state.stats.lifetimeCoinsEarned += earned;
+    state.dailyLedger.coinsEarned += earned;
+    audio.playCoin();
+    void hapticAction();
+    ui.showToast(`Sold ${qty}× ${getPantryItem(itemId)?.name ?? itemId} for ${earned}c!`);
+    saveGame(state);
+    renderUi();
+  },
   completeContract: (contractId) => {
     const ct = state.contracts.find((c) => c.id === contractId);
     if (!ct || ct.completed) return;
@@ -390,8 +444,38 @@ const ui = new UiManager(uiRoot, {
     saveGame(state);
     renderUi();
   },
+  completePortContract: () => {
+    const pc = state.portContract;
+    if (!pc || pc.completed) return;
+    const have = state.harvested[pc.cropId] ?? 0;
+    if (have < pc.qty) return;
+    state.harvested[pc.cropId] = have - pc.qty;
+    if (state.harvested[pc.cropId] <= 0) delete state.harvested[pc.cropId];
+    pc.completed = true;
+    state.coins += pc.rewardCoins;
+    state.reputation += pc.rewardRep;
+    if (pc.rewardHeirloom) {
+      state.heirloomSeeds += pc.rewardHeirloom;
+    }
+    state.stats.totalCoinsEarned += pc.rewardCoins;
+    state.stats.lifetimeCoinsEarned += pc.rewardCoins;
+    state.dailyLedger.coinsEarned += pc.rewardCoins;
+    state.stats.contractsCompleted += 1;
+    audio.playHybrid();
+    void hapticSparkle();
+    ui.showToast(
+      `Bulk shipment sailed! +${pc.rewardCoins}c${pc.rewardHeirloom ? ' + 1 Heirloom Seed!' : ''}`
+    );
+    saveGame(state);
+    renderUi();
+  },
   unlockNextBed: () => {
-    const nextLocked = state.beds.find((b) => b.state === 'locked');
+    const nextLocked = state.beds.find((b) => {
+      if (b.state !== 'locked') return false;
+      if (b.id >= 16 && b.id < 20) return state.expansionEast;
+      if (b.id >= 20) return state.expansionWest;
+      return true;
+    });
     if (!nextLocked) return;
     const unlockedCount = state.beds.filter((b) => b.state !== 'locked').length;
     const cost = getBedUnlockCost(unlockedCount, state);
@@ -428,14 +512,25 @@ const ui = new UiManager(uiRoot, {
     if (state.greenhouseUnlocked || state.coins < cost) return;
     state.coins -= cost;
     state.greenhouseUnlocked = true;
-    // Also generously unlock back-row beds if locked so the greenhouse immediately shines
     for (let i = 0; i < 4; i++) {
       if (state.beds[i].state === 'locked') state.beds[i].state = 'overgrown';
     }
     sceneManager.particles.emitHybridMagic(sceneManager.getBedWorldPos(1));
     audio.playHybrid();
     void hapticSparkle();
-    ui.showToast('Glass Greenhouse built! Back row unlocked & boosted!');
+    ui.showToast('Glass Greenhouse repaired! Back row unlocked & winter-safe!');
+    saveGame(state);
+    sceneManager.syncState(state);
+    renderUi();
+  },
+  buyScarecrow: () => {
+    const cost = getScarecrowCost(state);
+    if (state.scarecrowBuilt || state.coins < cost) return;
+    state.coins -= cost;
+    state.scarecrowBuilt = true;
+    audio.playHarvest();
+    void hapticAction();
+    ui.showToast('Straw-Hat Scarecrow placed! Crows will keep their distance.');
     saveGame(state);
     sceneManager.syncState(state);
     renderUi();
@@ -447,7 +542,7 @@ const ui = new UiManager(uiRoot, {
     state.beehives += 1;
     audio.playHarvest();
     void hapticAction();
-    ui.showToast(`Beehive #${state.beehives} placed! Bees boost hybrids & speed.`);
+    ui.showToast(`Beehive #${state.beehives} placed! Bees produce Honey & boost hybrids.`);
     saveGame(state);
     sceneManager.syncState(state);
     renderUi();
@@ -459,7 +554,29 @@ const ui = new UiManager(uiRoot, {
     state.wateringCanLevel += 1;
     audio.playWater();
     void hapticAction();
-    ui.showToast(`Watering Can upgraded to Tier ${state.wateringCanLevel}!`);
+    ui.showToast(`Watering Can upgraded to ${TOOL_TIER_NAMES[state.wateringCanLevel]}!`);
+    saveGame(state);
+    renderUi();
+  },
+  upgradeHoe: () => {
+    const cost = getHoeUpgradeCost(state.hoeLevel, state);
+    if (state.hoeLevel >= 4 || state.coins < cost) return;
+    state.coins -= cost;
+    state.hoeLevel += 1;
+    audio.playTill();
+    void hapticAction();
+    ui.showToast(`Garden Hoe upgraded to ${TOOL_TIER_NAMES[state.hoeLevel]}!`);
+    saveGame(state);
+    renderUi();
+  },
+  upgradeBasket: () => {
+    const cost = getBasketUpgradeCost(state.basketLevel, state);
+    if (state.basketLevel >= 4 || state.coins < cost) return;
+    state.coins -= cost;
+    state.basketLevel += 1;
+    audio.playHarvest();
+    void hapticAction();
+    ui.showToast(`Harvest Basket upgraded to ${TOOL_TIER_NAMES[state.basketLevel]}!`);
     saveGame(state);
     renderUi();
   },
@@ -472,6 +589,210 @@ const ui = new UiManager(uiRoot, {
     void hapticTap();
     ui.showToast(`+${qty} organic leaf compost`);
     saveGame(state);
+    renderUi();
+  },
+  craftCompostFromWeeds: () => {
+    if (state.weeds < 2) return;
+    state.weeds -= 2;
+    state.compost += 1;
+    audio.playCompost();
+    void hapticAction();
+    ui.showToast('Crafted +1 rich Compost from 2 weeds!');
+    saveGame(state);
+    renderUi();
+  },
+  unlockMachine: (machineId) => {
+    const m = state.machines[machineId];
+    const cost = getMachineUnlockCost(machineId, state);
+    if (!m || m.unlocked || state.coins < cost) return;
+    state.coins -= cost;
+    m.unlocked = true;
+    audio.playHarvest();
+    void hapticSparkle();
+    ui.showToast(`Built ${ARTISAN_MACHINES[machineId].name} at your homestead!`);
+    saveGame(state);
+    sceneManager.syncState(state);
+    renderUi();
+  },
+  startMachine: (machineId, inputId, source) => {
+    const m = state.machines[machineId];
+    if (!m || !m.unlocked || m.busy || m.ready) return;
+    if (machineId === 'seed_maker') {
+      if (source === 'gold') {
+        if ((state.goldHarvested[inputId] ?? 0) < 1) return;
+        state.goldHarvested[inputId] -= 1;
+        if (state.goldHarvested[inputId] <= 0) delete state.goldHarvested[inputId];
+        m.outputQty = 3;
+        m.isGoldSeed = true;
+      } else {
+        if ((state.harvested[inputId] ?? 0) < 1) return;
+        state.harvested[inputId] -= 1;
+        if (state.harvested[inputId] <= 0) delete state.harvested[inputId];
+        m.outputQty = 2;
+        m.isGoldSeed = false;
+      }
+      m.outputId = inputId;
+    } else {
+      const opt = getMachineInputs(machineId).find((o) => o.inputId === inputId && o.source === source);
+      if (!opt) return;
+      if (source === 'harvested') {
+        if ((state.harvested[inputId] ?? 0) < 1) return;
+        state.harvested[inputId] -= 1;
+        if (state.harvested[inputId] <= 0) delete state.harvested[inputId];
+      } else {
+        if ((state.pantry[inputId] ?? 0) < 1) return;
+        state.pantry[inputId] -= 1;
+        if (state.pantry[inputId] <= 0) delete state.pantry[inputId];
+      }
+      m.outputId = opt.outputId;
+      m.outputQty = opt.outputQty;
+    }
+    m.inputId = inputId;
+    m.progress = 0;
+    m.duration = ARTISAN_MACHINES[machineId].processSeconds;
+    m.busy = true;
+    m.ready = false;
+    audio.playClick();
+    void hapticTap();
+    ui.showToast(`Loaded ${ARTISAN_MACHINES[machineId].shortLabel}!`);
+    saveGame(state);
+    sceneManager.syncState(state);
+    renderUi();
+  },
+  collectMachine: (machineId) => {
+    const m = state.machines[machineId];
+    if (!m || !m.ready || !m.outputId) return;
+    if (machineId === 'seed_maker') {
+      state.seeds[m.outputId] = (state.seeds[m.outputId] ?? 0) + m.outputQty;
+      ui.showToast(`Collected ${m.outputQty}× ${getCrop(m.outputId)?.name ?? m.outputId} Seeds!`);
+    } else {
+      state.pantry[m.outputId] = (state.pantry[m.outputId] ?? 0) + m.outputQty;
+      ui.showToast(`Collected ${m.outputQty}× ${getPantryItem(m.outputId)?.name ?? m.outputId}!`);
+    }
+    state.stats.artisanCrafted = (state.stats.artisanCrafted ?? 0) + m.outputQty;
+    m.ready = false;
+    m.busy = false;
+    m.inputId = null;
+    m.outputId = null;
+    m.outputQty = 0;
+    m.progress = 0;
+    audio.playHybrid();
+    void hapticHarvest();
+    saveGame(state);
+    sceneManager.syncState(state);
+    renderUi();
+  },
+  plantFruitTree: (slotIdx, species) => {
+    const slot = state.orchard[slotIdx];
+    const meta = FRUIT_TREES[species];
+    if (!slot || slot.species || !meta || state.coins < meta.saplingCost) return;
+    state.coins -= meta.saplingCost;
+    slot.species = species;
+    slot.growthProgress = 0;
+    slot.mature = false;
+    slot.fruitReady = false;
+    slot.fruitTimer = 0;
+    audio.playPlant();
+    void hapticAction();
+    ui.showToast(`Planted ${meta.name}! It will bear fruit cyclically forever.`);
+    ui.openSheet('none');
+    saveGame(state);
+    sceneManager.syncState(state);
+    renderUi();
+  },
+  cookRecipe: (recipeId) => {
+    const recipe = COOKING_RECIPES.find((r) => r.id === recipeId);
+    if (!recipe) return;
+    const canCook = recipe.ingredients.every((ing) => {
+      const have = ing.source === 'harvested' ? (state.harvested[ing.id] ?? 0) : (state.pantry[ing.id] ?? 0);
+      return have >= ing.qty;
+    });
+    if (!canCook) return;
+    for (const ing of recipe.ingredients) {
+      if (ing.source === 'harvested') {
+        state.harvested[ing.id] -= ing.qty;
+        if (state.harvested[ing.id] <= 0) delete state.harvested[ing.id];
+      } else {
+        state.pantry[ing.id] -= ing.qty;
+        if (state.pantry[ing.id] <= 0) delete state.pantry[ing.id];
+      }
+    }
+    state.pantry[recipe.id] = (state.pantry[recipe.id] ?? 0) + 1;
+    state.stats.dishesCooked = (state.stats.dishesCooked ?? 0) + 1;
+    if (recipe.buffSeconds) {
+      state.kitchenBuffTimer = Math.max(state.kitchenBuffTimer, recipe.buffSeconds);
+    }
+    audio.playHybrid();
+    void hapticHarvest();
+    ui.showToast(
+      `Cooked ${recipe.name}!${recipe.buffSeconds ? ` +25% growth buff (${recipe.buffSeconds}s)!` : ''}`
+    );
+    saveGame(state);
+    renderUi();
+  },
+  setRoofColor: (colorId) => {
+    const pal = ROOF_PALETTES.find((p) => p.id === colorId);
+    if (!pal || state.roofColor === colorId || state.coins < pal.cost) return;
+    state.coins -= pal.cost;
+    state.roofColor = colorId;
+    audio.playClick();
+    void hapticAction();
+    ui.showToast(`Repainted farmhouse roof ${pal.name}!`);
+    saveGame(state);
+    sceneManager.syncState(state);
+    renderUi();
+  },
+  buyDecor: (key) => {
+    const cost = getDecorCost(key, state);
+    if (state.decor[key] || state.coins < cost) return;
+    state.coins -= cost;
+    state.decor[key] = true;
+    audio.playHybrid();
+    void hapticSparkle();
+    ui.showToast('Homestead decor placed!');
+    saveGame(state);
+    sceneManager.syncState(state);
+    renderUi();
+  },
+  adoptPet: (pet) => {
+    if (pet === 'none' || state.pet === pet) return;
+    const cost = state.pet === 'none' ? 120 : 0;
+    if (state.coins < cost) {
+      ui.showToast('Need 120c to adopt a companion!');
+      return;
+    }
+    state.coins -= cost;
+    state.pet = pet;
+    state.petDigCooldown = 25;
+    audio.playHeartUp();
+    void hapticSparkle();
+    sceneManager.phase2World.triggerPetHeart();
+    ui.showToast(
+      pet === 'dog'
+        ? 'Adopted Pip the dog! He will follow you and dig up treasures!'
+        : 'Adopted Mochi the cat! She will follow you and find cozy gifts!'
+    );
+    saveGame(state);
+    sceneManager.syncState(state);
+    renderUi();
+  },
+  buyExpansion: (side) => {
+    const cost = getExpansionCost(side, state);
+    if ((side === 'east' && state.expansionEast) || (side === 'west' && state.expansionWest)) return;
+    if (state.coins < cost) return;
+    state.coins -= cost;
+    if (side === 'east') {
+      state.expansionEast = true;
+      for (let i = 16; i < 20; i++) state.beds[i].state = 'overgrown';
+    } else {
+      state.expansionWest = true;
+      for (let i = 20; i < 24; i++) state.beds[i].state = 'overgrown';
+    }
+    audio.playHybrid();
+    void hapticSparkle();
+    ui.showToast(`${side === 'east' ? 'East' : 'West'} Expansion Deed unlocked! +4 raised beds!`);
+    saveGame(state);
+    sceneManager.syncState(state);
     renderUi();
   },
   talkToVillager: (id) => {
@@ -502,12 +823,13 @@ const ui = new UiManager(uiRoot, {
     state.harvested[chosenId] -= 1;
     if (state.harvested[chosenId] <= 0) delete state.harvested[chosenId];
     vs.giftedToday = true;
-    const xp = fav ? 85 : 45;
+    const meiHybrid = id === 'mei' && isHybridFlower(chosenId);
+    const xp = meiHybrid ? 120 : fav ? 85 : 45;
     const leveled = addVillagerXp(state, id, xp);
     audio.playHeartUp();
     void hapticHarvest();
     ui.showToast(
-      `Gifted ${getCrop(chosenId)?.name ?? chosenId} to ${p.name}!${fav ? ' They loved it!' : ''}${leveled ? ` ♥${vs.hearts}!` : ''}`
+      `Gifted ${getCrop(chosenId)?.name ?? chosenId} to ${p.name}!${meiHybrid ? ' She adores this rare hybrid flower!' : fav ? ' They loved it!' : ''}${leveled ? ` ♥${vs.hearts}!` : ''}`
     );
     saveGame(state);
     renderUi();
@@ -823,12 +1145,13 @@ function handleInteract(target: InteractTarget | null): void {
             }
             state.villagers[vId].giftedToday = true;
             const isFav = profile.favoriteCrops.includes(heldId);
-            const leveled = addVillagerXp(state, vId, isFav ? 85 : 45);
+            const meiHybrid = vId === 'mei' && isHybridFlower(heldId);
+            const leveled = addVillagerXp(state, vId, meiHybrid ? 120 : isFav ? 85 : 45);
             audio.playHeartUp();
             void hapticHarvest();
             sceneManager.particles.emitHybridMagic(sceneManager.getVillagerWorldPos(vId));
             ui.showToast(
-              `Gifted ${getCrop(heldId)?.name ?? heldId} to ${profile.name}!${isFav ? ' Loved it!' : ''}${leveled ? ` ♥${state.villagers[vId].hearts}!` : ''}`
+              `Gifted ${getCrop(heldId)?.name ?? heldId} to ${profile.name}!${meiHybrid ? ' She adores this rare hybrid flower!' : isFav ? ' Loved it!' : ''}${leveled ? ` ♥${state.villagers[vId].hearts}!` : ''}`
             );
             saveGame(state);
             renderUi();
@@ -1018,6 +1341,162 @@ function handleInteract(target: InteractTarget | null): void {
       ui.openSheet('villagers', 'letters');
       renderUi();
       return;
+    case 'farmhouse':
+      clearMovementInput();
+      audio.playClick();
+      void hapticTap();
+      ui.openSheet('kitchen', 'cook');
+      renderUi();
+      return;
+    case 'compost_bin':
+      if (state.weeds >= 2) {
+        state.weeds -= 2;
+        state.compost += 1;
+        audio.playCompost();
+        void hapticAction();
+        sceneManager.particles.emitCompost(target.worldPos);
+        ui.showToast('Crafted +1 rich Compost from 2 cleared weeds!');
+      } else {
+        ui.showToast(`Need 2 weeds to craft compost (you have ${state.weeds}/2). Clear overgrown beds!`);
+      }
+      saveGame(state);
+      renderUi();
+      return;
+    case 'beehive': {
+      const idx = target.beehiveIdx ?? 0;
+      const honeyId = state.beehiveReady[idx];
+      if (!honeyId) {
+        ui.showToast('Bees are happily gathering nectar nearby!');
+        return;
+      }
+      state.beehiveReady[idx] = null;
+      state.pantry[honeyId] = (state.pantry[honeyId] ?? 0) + 1;
+      state.stats.artisanCrafted = (state.stats.artisanCrafted ?? 0) + 1;
+      sceneManager.particles.emitHybridMagic(target.worldPos);
+      audio.playHarvest();
+      void hapticHarvest();
+      ui.showToast(`Collected 1× ${getPantryItem(honeyId)?.name ?? honeyId}!`);
+      saveGame(state);
+      sceneManager.syncState(state);
+      renderUi();
+      return;
+    }
+    case 'artisan': {
+      const mid = target.machineId;
+      if (!mid) return;
+      const m = state.machines[mid];
+      if (m.ready && m.outputId) {
+        if (mid === 'seed_maker') {
+          state.seeds[m.outputId] = (state.seeds[m.outputId] ?? 0) + m.outputQty;
+          ui.showToast(`Collected ${m.outputQty}× ${getCrop(m.outputId)?.name ?? m.outputId} Seeds!`);
+        } else {
+          state.pantry[m.outputId] = (state.pantry[m.outputId] ?? 0) + m.outputQty;
+          ui.showToast(`Collected ${m.outputQty}× ${getPantryItem(m.outputId)?.name ?? m.outputId}!`);
+        }
+        state.stats.artisanCrafted = (state.stats.artisanCrafted ?? 0) + m.outputQty;
+        m.ready = false;
+        m.busy = false;
+        m.inputId = null;
+        m.outputId = null;
+        m.outputQty = 0;
+        m.progress = 0;
+        sceneManager.particles.emitHybridMagic(target.worldPos);
+        audio.playHybrid();
+        void hapticHarvest();
+        saveGame(state);
+        sceneManager.syncState(state);
+        renderUi();
+        return;
+      }
+      clearMovementInput();
+      audio.playClick();
+      void hapticTap();
+      ui.openArtisanSheet(mid);
+      renderUi();
+      return;
+    }
+    case 'orchard': {
+      const idx = target.orchardIdx ?? 0;
+      const slot = state.orchard[idx];
+      if (slot && slot.species && slot.fruitReady) {
+        const meta = FRUIT_TREES[slot.species];
+        const qty = 2;
+        if (meta.fruitSource === 'harvested') {
+          state.harvested[meta.fruitId] = (state.harvested[meta.fruitId] ?? 0) + qty;
+        } else {
+          state.pantry[meta.fruitId] = (state.pantry[meta.fruitId] ?? 0) + qty;
+        }
+        slot.fruitReady = false;
+        slot.fruitTimer = 0;
+        state.stats.fruitHarvested = (state.stats.fruitHarvested ?? 0) + qty;
+        sceneManager.particles.emitHarvestBurst(target.worldPos, 0xffaa66);
+        audio.playHarvest();
+        void hapticHarvest();
+        ui.showToast(`Picked ${qty}× ${meta.name.replace(' Tree', '')}!`);
+        saveGame(state);
+        sceneManager.syncState(state);
+        renderUi();
+        return;
+      }
+      clearMovementInput();
+      audio.playClick();
+      void hapticTap();
+      ui.openOrchardSheet(idx);
+      renderUi();
+      return;
+    }
+    case 'forage': {
+      const fid = target.forageId;
+      if (fid === undefined || state.foragedToday.includes(fid)) return;
+      const node = FORAGE_NODES.find((f) => f.id === fid);
+      if (!node) return;
+      state.foragedToday.push(fid);
+      state.pantry[node.itemId] = (state.pantry[node.itemId] ?? 0) + 1;
+      state.stats.foragedItems = (state.stats.foragedItems ?? 0) + 1;
+      sceneManager.particles.emitHarvestBurst(target.worldPos, 0x8fd67c);
+      audio.playHarvest();
+      void hapticTap();
+      ui.showToast(`Foraged 1× ${getPantryItem(node.itemId)?.name ?? node.itemId}!`);
+      saveGame(state);
+      sceneManager.syncState(state);
+      renderUi();
+      return;
+    }
+    case 'deed': {
+      const side = target.deedSide;
+      if (!side) return;
+      const cost = getExpansionCost(side, state);
+      if (state.coins >= cost) {
+        state.coins -= cost;
+        if (side === 'east') {
+          state.expansionEast = true;
+          for (let i = 16; i < 20; i++) state.beds[i].state = 'overgrown';
+        } else {
+          state.expansionWest = true;
+          for (let i = 20; i < 24; i++) state.beds[i].state = 'overgrown';
+        }
+        sceneManager.particles.emitHybridMagic(target.worldPos);
+        audio.playHybrid();
+        void hapticSparkle();
+        ui.showToast(`Bought ${side === 'east' ? 'East' : 'West'} Expansion Deed! +4 beds!`);
+        saveGame(state);
+        sceneManager.syncState(state);
+        renderUi();
+      } else {
+        ui.showToast(`Need ${cost}c for the ${side === 'east' ? 'East' : 'West'} Plot Deed.`);
+      }
+      return;
+    }
+    case 'pet':
+      sceneManager.phase2World.triggerPetHeart();
+      audio.playHeartUp();
+      void hapticTap();
+      ui.showToast(
+        state.pet === 'dog'
+          ? 'Pip wags his tail happily! ♥'
+          : 'Mochi purrs softly at your boots! ♥'
+      );
+      return;
     case 'signpost': {
       const sign = SIGNPOSTS.find((s) => s.id === target.signId);
       if (!sign) return;
@@ -1174,11 +1653,14 @@ function interactWithBed(bedId: number, fromMiniGame = false): void {
   if (bed.state === 'overgrown') {
     bed.state = 'untilled';
     state.stats.weedsCleared += 1;
+    state.weeds += 1;
     sceneManager.particles.emitWeedClear(worldPos);
     audio.playWeedClear();
     void hapticAction();
     if (state.stats.weedsCleared === 1) {
-      ui.showToast('Weeds cleared! Interact again to till the soil.');
+      ui.showToast('Weeds cleared (+1 weed for Compost)! Interact again to till.');
+    } else if (state.weeds === 2) {
+      ui.showToast('Got 2 weeds — craft Compost at the Compost Bin!');
     }
   } else if (bed.state === 'untilled') {
     bed.state = 'tilled';
@@ -1328,7 +1810,17 @@ function harvestBed(
       (state.beehives > 0 && Math.random() < 0.25 * state.beehives ? 1 : 0);
     const qty = 1 + bonus;
 
-    state.harvested[crop.id] = (state.harvested[crop.id] ?? 0) + qty;
+    // Gold Star crop roll boosted by compost fertility & Bronze/Iron/Gold Harvest Basket (#18, #25, #28)
+    const goldChance = Math.min(0.65, 0.1 + fertilityBefore * 0.28 + (state.basketLevel - 1) * 0.1);
+    const gotGold = Math.random() < goldChance;
+    if (gotGold) {
+      state.goldHarvested[crop.id] = (state.goldHarvested[crop.id] ?? 0) + 1;
+      if (qty > 1) {
+        state.harvested[crop.id] = (state.harvested[crop.id] ?? 0) + (qty - 1);
+      }
+    } else {
+      state.harvested[crop.id] = (state.harvested[crop.id] ?? 0) + qty;
+    }
     state.stats.totalHarvests += qty;
     state.stats.cropsHarvestedById[crop.id] = (state.stats.cropsHarvestedById[crop.id] ?? 0) + qty;
     state.dailyLedger.cropsHarvested += qty;
@@ -1368,7 +1860,11 @@ function harvestBed(
       sceneManager.particles.emitHarvestBurst(worldPos, hex);
       audio.playHarvest();
       void hapticHarvest();
-      ui.showToast(`Harvested ${qty}× ${crop.name}!`);
+      ui.showToast(
+        gotGold
+          ? `Harvested ★ Gold ${crop.name}${qty > 1 ? ` (+${qty - 1} more)` : ''}!`
+          : `Harvested ${qty}× ${crop.name}!`
+      );
     }
     return true;
   } finally {
@@ -1740,7 +2236,11 @@ function animate(now: number): void {
   }
   if (events.newDay) {
     state.market = rollDailyMarket(state);
+    state.cropOfTheDay = rollCropOfTheDay(state);
     state.contracts = generateDailyContracts(state);
+    if (!state.portContract || state.portContract.completed || state.totalDays >= state.portContract.expiresDay) {
+      state.portContract = generatePortBulkContract(state);
+    }
     if (state.totalDays % 2 === 0 || state.letters.length < 3) {
       state.letters.push(generateDailyLetter(state));
       if (state.letters.length > 24) state.letters.shift();
@@ -1752,6 +2252,30 @@ function animate(now: number): void {
       ui.showToast(`Year ${state.year} · ${seasonLabel(state.season)} Day ${state.dayInSeason}`);
     }
     renderUi();
+  }
+  if (events.honeyReady.length > 0) {
+    ui.showToast('Golden honey is ready to collect at your beehive!');
+  }
+  if (events.machinesReady.length > 0) {
+    ui.showToast(`${ARTISAN_MACHINES[events.machinesReady[0]].shortLabel} finished a batch!`);
+  }
+  if (events.fruitReady.length > 0) {
+    ui.showToast('Ripe fruit is ready to pick in your homestead orchard!');
+  }
+  if (events.crowEvent) {
+    const bp = sceneManager.getBedWorldPos(events.crowEvent.bedId);
+    sceneManager.phase2World.triggerCrowVisual(bp, events.crowEvent.scared);
+    if (events.crowEvent.scared) {
+      ui.showToast('Your Scarecrow shooed away a hungry crow!');
+    } else {
+      ui.showToast('A crow nibbled an outdoor crop! Build a Scarecrow at Barnaby’s.');
+    }
+  }
+  if (events.petFoundItem) {
+    audio.playHeartUp();
+    sceneManager.phase2World.triggerPetHeart();
+    const petName = state.pet === 'dog' ? 'Pip' : 'Mochi';
+    ui.showToast(`${petName} dug up ${events.petFoundItem.label}!`);
   }
   if (events.newSeason && !story.isActive()) {
     clearMovementInput();

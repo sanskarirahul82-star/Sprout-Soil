@@ -19,6 +19,7 @@ export interface MiniGameConfig {
   bedId: number;
   bedSubState: 'overgrown' | 'untilled' | 'growing' | 'ready' | 'tilled';
   crop: CropDefinition | null;
+  toolLevel?: number; // 1 = Starter, 2 = Bronze, 3 = Iron, 4 = Gold
   sfxEnabled: boolean;
   onComplete: (result: MiniGameResult) => void;
   onCancel: () => void;
@@ -229,9 +230,10 @@ export class FarmingMiniGameController {
   private startWaterGame(cfg: MiniGameConfig): void {
     this.dropPos = 0.06;
     this.dropDir = 1;
-    // Slight playful randomization each pour while keeping a generous, readable target
-    this.sweetWidth = 0.26;
-    this.sweetStart = 0.24 + Math.random() * 0.28;
+    // Wider sweet spot with Bronze/Iron/Gold Watering Can upgrades (#25)
+    const lvl = Math.max(1, Math.min(4, cfg.toolLevel ?? 1));
+    this.sweetWidth = 0.26 + (lvl - 1) * 0.065;
+    this.sweetStart = 0.18 + Math.random() * Math.max(0.1, 0.64 - this.sweetWidth);
     const bullStart = this.sweetStart + this.sweetWidth * 0.34;
     const bullWidth = this.sweetWidth * 0.32;
     const cropLabel = cfg.crop?.name ?? 'Garden Bed';
@@ -407,18 +409,19 @@ export class FarmingMiniGameController {
     });
 
     const stage = this.host.querySelector<HTMLElement>('#mg-harvest-stage');
+    const pullBonus = (Math.max(1, Math.min(4, cfg.toolLevel ?? 1)) - 1) * 6;
     stage?.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       e.stopPropagation();
       this.swipeStartY = e.clientY;
-      this.applyHarvestPull(22);
+      this.applyHarvestPull(22 + pullBonus);
     });
     stage?.addEventListener('pointermove', (e) => {
       if (this.swipeStartY === null || this.locked) return;
       const dy = this.swipeStartY - e.clientY;
       if (dy > 26) {
         this.swipeStartY = e.clientY;
-        this.applyHarvestPull(30);
+        this.applyHarvestPull(30 + pullBonus);
       }
     });
     const resetSwipe = () => {
@@ -430,7 +433,7 @@ export class FarmingMiniGameController {
     this.host.querySelector('#mg-pull-btn')?.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       e.stopPropagation();
-      this.applyHarvestPull(24);
+      this.applyHarvestPull(24 + pullBonus);
     });
 
     const timerEl = this.host.querySelector('#mg-harvest-timer');
@@ -647,7 +650,8 @@ export class FarmingMiniGameController {
     } else {
       const elapsedSec = (performance.now() - this.tillStartMs) / 1000;
       const isWeeding = cfg.bedSubState === 'overgrown';
-      if (elapsedSec <= 2.6) {
+      const swiftWindow = 2.6 + (Math.max(1, Math.min(4, cfg.toolLevel ?? 1)) - 1) * 0.6;
+      if (elapsedSec <= swiftWindow) {
         this.finishWithStamp(
           'perfect',
           'SWIFT PREP!',

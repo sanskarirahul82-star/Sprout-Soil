@@ -5,20 +5,20 @@ import type { GameState, VillagerId } from '../systems/types';
 import { CameraController, type TapEvent } from './cameraController';
 import { InteractionSystem, type InteractTarget } from './interactionSystem';
 import { LivingWorldSystem } from './livingWorld';
+import { Phase2WorldSystem } from './phase2World';
 import { PlayerCharacter } from './playerCharacter';
 import { SkyWeatherSystem, getTimePhase } from './skyWeather';
 import { TerrainAndProps } from './terrainAndProps';
 import { disposeToonCaches } from './toonMaterials';
 import { VillagerFigures } from './villagerFigures';
 import {
-  GARDEN_ORIGIN,
-  GRID_OFFSET,
-  GRID_SPACING,
   HEART_TREE_POS,
   PLAYER_SPAWN,
+  getBedWorldCoords,
   getTerrainHeight,
   resolveCollisions,
-  setGardenBedActive,
+  setGardenBedActiveById,
+  setPhase2ColliderActive,
 } from './worldLayout';
 
 export type WorldTapTarget =
@@ -43,6 +43,7 @@ export class SceneManager {
   public readonly skyWeather: SkyWeatherSystem;
   public readonly terrain: TerrainAndProps;
   public readonly livingWorld: LivingWorldSystem;
+  public readonly phase2World: Phase2WorldSystem;
   public readonly interactionSystem: InteractionSystem;
 
   private readonly bedViews: GardenBedView[] = [];
@@ -98,16 +99,19 @@ export class SceneManager {
     this.livingWorld = new LivingWorldSystem();
     this.scene.add(this.livingWorld.group);
 
+    // Phase 2 Homestead & Valley World: Artisan Machines, Orchard Trees, Forage, Scarecrow, Decor & Pets
+    this.phase2World = new Phase2WorldSystem();
+    this.scene.add(this.phase2World.group);
+
     this.villagers = new VillagerFigures();
     this.scene.add(this.villagers.group);
     this.hitTargets.push(...this.villagers.hitMeshes);
     this.villagerPositions.push(...this.villagers.getVillagerPositions());
 
-    // 4x4 grid of 16 raised garden beds aligned with GARDEN_ORIGIN & greenhouse row 0
+    // 4x4 grid (0..15) + East Deed (16..19) + West Deed (20..23) = 24 raised beds
     for (const bed of initialState.beds) {
-      const wx = GARDEN_ORIGIN.x + GRID_OFFSET + bed.col * GRID_SPACING;
-      const wz = GARDEN_ORIGIN.z + GRID_OFFSET + bed.row * GRID_SPACING;
-      const pos = new THREE.Vector3(wx, getTerrainHeight(wx, wz), wz);
+      const bc = getBedWorldCoords(bed.id);
+      const pos = new THREE.Vector3(bc.x, getTerrainHeight(bc.x, bc.z), bc.z);
       const bv = new GardenBedView(bed, pos);
       this.bedViews.push(bv);
       this.bedPositions.push({ bedId: bed.id, pos: bv.getWorldCenter() });
@@ -189,11 +193,22 @@ export class SceneManager {
     for (let i = 0; i < beds.length; i++) {
       const bed = beds[i];
       const view = this.bedViews[bed.id];
-      if (view) view.sync(bed);
-      setGardenBedActive(bed.row, bed.col, bed.state !== 'locked');
+      const deedVisible =
+        bed.id < 16 || (bed.id < 20 ? state.expansionEast : state.expansionWest);
+      if (view) {
+        view.group.visible = deedVisible;
+        if (deedVisible) view.sync(bed);
+      }
+      setGardenBedActiveById(bed.id, deedVisible && bed.state !== 'locked');
     }
     this.terrain.syncUpgrades(state);
     this.livingWorld.syncState(state);
+    this.phase2World.syncState(state);
+    setPhase2ColliderActive(
+      state.scarecrowBuilt,
+      state.orchard.map((o) => o.species !== null),
+      state.decor.flowerArch
+    );
 
     // Show floating event bubble on villagers with unread daily chat or ready chapter
     for (let i = 0; i < this.villagerIds.length; i++) {
@@ -217,7 +232,8 @@ export class SceneManager {
       this.bedPositions,
       this.villagerPositions,
       isSitting,
-      sittingBenchId
+      sittingBenchId,
+      this.phase2World.getActivePetPos()
     );
   }
 
@@ -296,6 +312,7 @@ export class SceneManager {
 
     this.terrain.update(dt, elapsed, phase, nightGlow, state.weather);
     this.livingWorld.update(dt, elapsed, nightGlow, state.weather, state.puddleWetness);
+    this.phase2World.update(dt, elapsed, this.player.position);
     const didFootstep = this.player.update(dt, moveSpeed, maxSpeed, nightGlow);
     this.villagers.update(elapsed, dt);
 
@@ -327,6 +344,7 @@ export class SceneManager {
     this.cameraController.dispose();
     this.terrain.dispose();
     this.livingWorld.dispose();
+    this.phase2World.dispose();
     this.skyWeather.dispose();
     this.player.dispose?.();
     this.villagers.dispose?.();

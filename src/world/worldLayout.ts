@@ -180,16 +180,59 @@ export const ZONES: Record<ZoneId, ZoneDef> = {
 
 // ---------- Zone 1: Rowan's Homestead ----------
 export const FARMHOUSE_POS: Vec2 = { x: 0, z: -8.8 };
+export const FARMHOUSE_DOOR_POS: Vec2 = { x: 0, z: -6.1 };
 export const GARDEN_ORIGIN: Vec2 = { x: 0, z: 0 };
 export const WINDMILL_POS: Vec2 = { x: 10.6, z: -7.2 };
 export const WELL_POS: Vec2 = { x: -7.8, z: 4.2 };
 export const COMPOST_POS: Vec2 = { x: 5.8, z: 4.2 };
 export const BEEHIVE_POSITIONS: Vec2[] = [
-  { x: -6.2, z: -0.6 },
-  { x: -6.2, z: 1.8 },
+  { x: -10.2, z: -2.0 },
+  { x: -10.2, z: 0.6 },
 ];
+export const SCARECROW_POS: Vec2 = { x: 4.4, z: -3.8 };
+export const FLOWER_ARCH_POS: Vec2 = { x: 0, z: 7.4 };
+export const EAST_DEED_SIGN_POS: Vec2 = { x: 6.15, z: 0.0 };
+export const WEST_DEED_SIGN_POS: Vec2 = { x: -6.15, z: 0.0 };
 export const MAILBOX_POS: Vec2 = { x: 3.8, z: 6.6 };
 export const HOMESTEAD_SIGN_POS: Vec2 = { x: -2.6, z: 7.2 };
+
+export interface ArtisanStationAnchor {
+  id: 'jam_maker' | 'tea_dryer' | 'flour_mill' | 'seed_maker';
+  x: number;
+  z: number;
+  yaw: number;
+}
+export const ARTISAN_STATIONS: ArtisanStationAnchor[] = [
+  { id: 'jam_maker', x: 7.8, z: 3.8, yaw: -0.35 },
+  { id: 'tea_dryer', x: 9.6, z: 3.8, yaw: -0.25 },
+  { id: 'flour_mill', x: 9.8, z: 1.2, yaw: -Math.PI * 0.5 },
+  { id: 'seed_maker', x: 9.8, z: -1.4, yaw: -Math.PI * 0.5 },
+];
+
+export const ORCHARD_POSITIONS: Vec2[] = [
+  { x: -12.6, z: 4.2 },
+  { x: -10.8, z: -7.2 },
+  { x: 14.8, z: -7.8 },
+];
+
+export interface ForageNodeDef {
+  id: number;
+  kind: 'berry' | 'mushroom' | 'herb';
+  itemId: 'wild_berry' | 'mushroom' | 'meadow_herb';
+  name: string;
+  x: number;
+  z: number;
+}
+export const FORAGE_NODES: ForageNodeDef[] = [
+  { id: 0, kind: 'berry', itemId: 'wild_berry', name: 'Wild Blackberry Bush', x: -26.0, z: 14.2 },
+  { id: 1, kind: 'berry', itemId: 'wild_berry', name: 'Wild Blackberry Bush', x: 26.0, z: 16.8 },
+  { id: 2, kind: 'berry', itemId: 'wild_berry', name: 'Wild Blackberry Bush', x: -15.5, z: -34.0 },
+  { id: 3, kind: 'mushroom', itemId: 'mushroom', name: 'Chanterelle Cluster', x: -43.0, z: -1.5 },
+  { id: 4, kind: 'mushroom', itemId: 'mushroom', name: 'Chanterelle Cluster', x: 18.2, z: -46.0 },
+  { id: 5, kind: 'mushroom', itemId: 'mushroom', name: 'Chanterelle Cluster', x: -12.2, z: -79.0 },
+  { id: 6, kind: 'herb', itemId: 'meadow_herb', name: 'Meadow Thyme Patch', x: 15.5, z: 4.8 },
+  { id: 7, kind: 'herb', itemId: 'meadow_herb', name: 'Meadow Thyme Patch', x: 68.5, z: 1.8 },
+];
 
 // ---------- Zone 2: Oakhaven Market Square (~100m winding walk east) ----------
 export const MARKET_PLAZA_CENTER: Vec2 = { x: 94, z: 4 };
@@ -678,21 +721,79 @@ const FENCE_HALF_SPAN = 1.08;
 const FENCE_COLLIDER_RADIUS = 0.095;
 const GARDEN_BED_HALF_SIZE = 0.86; // Matches BED_SIZE = 1.72 in crops/gardenBed.ts
 
-// Pre-allocated 4x4 raised garden bed AABB colliders (toggled active when unlocked)
-const gardenBedColliders: AabbCollider[] = [];
-for (let row = 0; row < 4; row++) {
-  for (let col = 0; col < 4; col++) {
-    gardenBedColliders.push({
-      kind: 'aabb',
-      id: `garden_bed_${row}_${col}`,
+export const EXPANSION_BED_COORDS: { row: number; col: number }[] = [
+  // East deed (16..19)
+  { row: 1, col: 4 },
+  { row: 1, col: 5 },
+  { row: 2, col: 4 },
+  { row: 2, col: 5 },
+  // West deed (20..23)
+  { row: 1, col: -2 },
+  { row: 1, col: -1 },
+  { row: 2, col: -2 },
+  { row: 2, col: -1 },
+];
+
+export function getBedWorldCoords(bedId: number): Vec2 {
+  if (bedId < 16) {
+    const row = Math.floor(bedId / 4);
+    const col = bedId % 4;
+    return {
       x: GARDEN_ORIGIN.x + GRID_OFFSET + col * GRID_SPACING,
       z: GARDEN_ORIGIN.z + GRID_OFFSET + row * GRID_SPACING,
-      halfW: GARDEN_BED_HALF_SIZE,
-      halfD: GARDEN_BED_HALF_SIZE,
-      active: true,
-    });
+    };
   }
+  const rc = EXPANSION_BED_COORDS[bedId - 16];
+  if (!rc) return { x: GARDEN_ORIGIN.x, z: GARDEN_ORIGIN.z };
+  return {
+    x: GARDEN_ORIGIN.x + GRID_OFFSET + rc.col * GRID_SPACING,
+    z: GARDEN_ORIGIN.z + GRID_OFFSET + rc.row * GRID_SPACING,
+  };
 }
+
+// Pre-allocated 24 raised garden bed AABB colliders (toggled active when unlocked)
+const gardenBedColliders: AabbCollider[] = [];
+for (let i = 0; i < 24; i++) {
+  const pos = getBedWorldCoords(i);
+  gardenBedColliders.push({
+    kind: 'aabb',
+    id: `garden_bed_${i}`,
+    x: pos.x,
+    z: pos.z,
+    halfW: GARDEN_BED_HALF_SIZE,
+    halfD: GARDEN_BED_HALF_SIZE,
+    active: false,
+  });
+}
+
+// Dynamic Phase 2 optional colliders (toggled when built/planted)
+const scarecrowCollider: CircleCollider & { active?: boolean } = {
+  kind: 'circle',
+  id: 'homestead_scarecrow',
+  x: SCARECROW_POS.x,
+  z: SCARECROW_POS.z,
+  radius: 0.42,
+};
+const orchardColliders: CircleCollider[] = ORCHARD_POSITIONS.map((p, i) => ({
+  kind: 'circle',
+  id: `orchard_tree_${i}`,
+  x: p.x,
+  z: p.z,
+  radius: 0.56,
+}));
+const artisanColliders: AabbCollider[] = ARTISAN_STATIONS.map((s) => ({
+  kind: 'aabb',
+  id: `artisan_${s.id}`,
+  x: s.x,
+  z: s.z,
+  halfW: 0.62,
+  halfD: 0.58,
+  active: true,
+}));
+const archPostColliders: CircleCollider[] = [
+  { kind: 'circle', id: 'decor_arch_w', x: FLOWER_ARCH_POS.x - 1.32, z: FLOWER_ARCH_POS.z, radius: 0.28 },
+  { kind: 'circle', id: 'decor_arch_e', x: FLOWER_ARCH_POS.x + 1.32, z: FLOWER_ARCH_POS.z, radius: 0.28 },
+];
 
 const fenceColliders: CapsuleCollider[] = FENCE_SEGMENTS.map((s, idx) => {
   const cosR = Math.cos(s.rotY);
@@ -718,10 +819,31 @@ export function setTreeColliders(colliders: CircleCollider[]): void {
   treeColliders = colliders;
 }
 
-/** Toggles whether a specific 4x4 raised garden bed blocks movement (active when built/unlocked). */
+/** Toggles whether a specific raised garden bed (0..23) blocks movement (active when built/unlocked). */
+export function setGardenBedActiveById(bedId: number, active: boolean): void {
+  if (bedId < 0 || bedId >= gardenBedColliders.length) return;
+  gardenBedColliders[bedId].active = active;
+}
+
+/** Backward-compatible 4x4 helper. */
 export function setGardenBedActive(row: number, col: number, active: boolean): void {
   if (row < 0 || row >= 4 || col < 0 || col >= 4) return;
   gardenBedColliders[row * 4 + col].active = active;
+}
+
+/** Syncs dynamic Phase 2 solid colliders when structures/trees change. */
+export function setPhase2ColliderActive(
+  scarecrowBuilt: boolean,
+  orchardPlanted: boolean[],
+  flowerArchBuilt: boolean
+): void {
+  // CircleCollider doesn't have an active flag in resolveCollisions — keep scarecrow/arch active safely via radius or tiny offset
+  scarecrowCollider.radius = scarecrowBuilt ? 0.44 : 0.0;
+  for (let i = 0; i < orchardColliders.length; i++) {
+    orchardColliders[i].radius = orchardPlanted[i] ? 0.56 : 0.0;
+  }
+  archPostColliders[0].radius = flowerArchBuilt ? 0.28 : 0.0;
+  archPostColliders[1].radius = flowerArchBuilt ? 0.28 : 0.0;
 }
 
 // ---------- Static Colliders ----------
@@ -735,8 +857,12 @@ export const COLLIDERS: WorldCollider[] = [
   { kind: 'aabb', id: 'beehive_1', x: BEEHIVE_POSITIONS[1].x, z: BEEHIVE_POSITIONS[1].z, halfW: 0.54, halfD: 0.54 },
   { kind: 'circle', id: 'mailbox', x: MAILBOX_POS.x, z: MAILBOX_POS.z, radius: 0.36 },
   { kind: 'circle', id: 'campfire_ring', x: CAMPFIRE_POS.x, z: CAMPFIRE_POS.z, radius: 0.85 },
+  scarecrowCollider,
+  ...orchardColliders,
+  ...artisanColliders,
+  ...archPostColliders,
 
-  // Raised garden beds (4x4 grid)
+  // Raised garden beds (4x4 main grid + 2 expansion deeds = 24 beds)
   ...gardenBedColliders,
 
   // Split-rail pastoral fences (low enough to jump cleanly over!)
@@ -1028,6 +1154,7 @@ function resolveAgainstColliderList(
     const c = list[i];
     if (c.jumpable && jumpY >= (c.height ?? 0.72)) continue;
     if (c.kind === 'circle') {
+      if (c.radius <= 0) continue;
       if (c.exemptBridge && onBridge) continue;
       const dx = x - c.x;
       const dz = z - c.z;

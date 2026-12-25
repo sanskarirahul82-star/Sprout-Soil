@@ -1,5 +1,15 @@
 import { CROP_LIST, getCrop, isCropPurchasable } from '../crops/cropData';
-import type { Contract, GameState, MarketEntry, VillagerId } from './types';
+import type { Contract, GameState, MarketEntry, PortBulkContract, VillagerId } from './types';
+
+export function rollCropOfTheDay(state: GameState): string {
+  const pool = CROP_LIST.filter(
+    (c) => isCropPurchasable(c, state.year, state.discoveredCrops) && c.tier <= 3
+  );
+  const safePool = pool.length > 0 ? pool : CROP_LIST;
+  // Deterministic-feeling daily variety based on day + slight salt
+  const idx = (state.totalDays * 5 + state.year * 3 + Math.floor(Math.random() * safePool.length)) % safePool.length;
+  return safePool[idx].id;
+}
 
 export function rollDailyMarket(state: GameState): Record<string, MarketEntry> {
   const prev = state.market || {};
@@ -55,12 +65,46 @@ export function getSeedBuyPrice(cropId: string, state: GameState): number {
 
 export function getCropSellPrice(cropId: string, state: GameState): number {
   const entry = state.market[cropId];
-  if (entry) return entry.price;
-  const crop = getCrop(cropId);
-  if (!crop) return 10;
-  return Math.round(
-    crop.baseSell * (1 + state.villagers.sora.hearts * 0.04) * (1 + state.heirloomSeeds * 0.25)
+  const base = entry
+    ? entry.price
+    : Math.round(
+        (getCrop(cropId)?.baseSell ?? 10) *
+          (1 + state.villagers.sora.hearts * 0.04) *
+          (1 + state.heirloomSeeds * 0.25)
+      );
+  // Dynamic Market Demand (#23): Daily 2x Crop of the Day!
+  return state.cropOfTheDay === cropId ? base * 2 : base;
+}
+
+export function generatePortBulkContract(state: GameState): PortBulkContract {
+  const pool = CROP_LIST.filter(
+    (c) =>
+      isCropPurchasable(c, state.year, state.discoveredCrops) &&
+      c.tier <= Math.min(3, 1 + Math.floor(state.totalDays / 4) + (state.year > 1 ? 1 : 0))
   );
+  const safePool = pool.length > 0 ? pool : [CROP_LIST[0]];
+  const crop = safePool[Math.floor(Math.random() * safePool.length)];
+  const qty = 5 + Math.min(6, Math.floor(state.totalDays / 3) + (state.year - 1) * 2);
+  // Calculate fair bulk reward using market price * 1.9 (not double-stacked with Crop of the Day)
+  const rawMarket = state.market[crop.id]?.price ?? crop.baseSell;
+  const rewardCoins = Math.round(rawMarket * qty * 1.85);
+  const names = [
+    'Harbor Crate Shipment',
+    'Merchant Barge Bulk Order',
+    'Coastal Market Freight',
+    'Valley Export Charter',
+  ];
+  return {
+    id: `port_${state.totalDays}_${crop.id}`,
+    cropId: crop.id,
+    qty,
+    rewardCoins,
+    rewardRep: 35,
+    rewardHeirloom: state.totalDays >= 5 ? 1 : undefined,
+    expiresDay: state.totalDays + 3,
+    completed: false,
+    title: names[state.totalDays % names.length],
+  };
 }
 
 const CONTRACT_TITLES: Record<VillagerId, string[]> = {
@@ -86,7 +130,7 @@ export function generateDailyContracts(state: GameState): Contract[] {
       ? CROP_LIST.filter((c) => c.tier >= 2 && isCropPurchasable(c, state.year, state.discoveredCrops)).slice(-3)[0] ?? safePool[0]
       : safePool[Math.floor(Math.random() * safePool.length)];
     const qty = exotic ? 3 + (state.year - 1) : 2 + Math.floor(Math.random() * 3);
-    const unitSell = getCropSellPrice(crop.id, state);
+    const unitSell = state.market[crop.id]?.price ?? crop.baseSell;
     const bonusMult = exotic ? 1.75 : 1.38;
     const titles = CONTRACT_TITLES[vid];
 

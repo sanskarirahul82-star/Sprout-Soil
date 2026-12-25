@@ -1,7 +1,16 @@
-import { generateDailyContracts, rollDailyMarket } from './economy';
-import type { DailyLedger, GameState, GardenBedData, SeasonId, VillagerId } from './types';
+import { generateDailyContracts, generatePortBulkContract, rollCropOfTheDay, rollDailyMarket } from './economy';
+import type {
+  ArtisanMachineId,
+  ArtisanMachineState,
+  DailyLedger,
+  FruitTreeSlot,
+  GameState,
+  GardenBedData,
+  SeasonId,
+  VillagerId,
+} from './types';
 
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 
 export function createEmptyDailyLedger(year = 1, season: SeasonId = 'spring', day = 1): DailyLedger {
   return {
@@ -21,7 +30,7 @@ export function getBarnabyDiscount(state: GameState): number {
 
 export function getBedUnlockCost(unlockedCount: number, state: GameState): number {
   // Generous cozy curve starting from 2nd bed = 35 coins
-  const base = Math.round(35 * Math.pow(1.42, Math.max(0, unlockedCount - 1)));
+  const base = Math.round(35 * Math.pow(1.42, Math.max(0, Math.min(15, unlockedCount) - 1)));
   return Math.max(15, Math.round((base * (1 - getBarnabyDiscount(state))) / 5) * 5);
 }
 
@@ -45,8 +54,39 @@ export function getWateringCanCost(level: number, state: GameState): number {
   return Math.round(base * (1 - getBarnabyDiscount(state)));
 }
 
+function createEmptyMachine(): ArtisanMachineState {
+  return {
+    unlocked: false,
+    busy: false,
+    inputId: null,
+    outputId: null,
+    outputQty: 0,
+    progress: 0,
+    duration: 24,
+    ready: false,
+  };
+}
+
+export function createInitialMachines(): Record<ArtisanMachineId, ArtisanMachineState> {
+  return {
+    jam_maker: createEmptyMachine(),
+    tea_dryer: createEmptyMachine(),
+    flour_mill: createEmptyMachine(),
+    seed_maker: createEmptyMachine(),
+  };
+}
+
+export function createInitialOrchard(): FruitTreeSlot[] {
+  return [
+    { id: 0, species: null, growthProgress: 0, mature: false, fruitReady: false, fruitTimer: 0 },
+    { id: 1, species: null, growthProgress: 0, mature: false, fruitReady: false, fruitTimer: 0 },
+    { id: 2, species: null, growthProgress: 0, mature: false, fruitReady: false, fruitTimer: 0 },
+  ];
+}
+
 export function createEmptyBeds(): GardenBedData[] {
   const beds: GardenBedData[] = [];
+  // 0..15: Original 4x4 Homestead Grid
   for (let i = 0; i < 16; i++) {
     const row = Math.floor(i / 4);
     const col = i % 4;
@@ -65,6 +105,50 @@ export function createEmptyBeds(): GardenBedData[] {
       crossSparkTimer: 0,
     });
   }
+  // 16..19: East Expansion Deed (2x2 plot adjacent on col 4..5, row 1..2)
+  const eastCoords = [
+    { row: 1, col: 4 },
+    { row: 1, col: 5 },
+    { row: 2, col: 4 },
+    { row: 2, col: 5 },
+  ];
+  eastCoords.forEach((rc, idx) => {
+    beds.push({
+      id: 16 + idx,
+      row: rc.row,
+      col: rc.col,
+      state: 'locked',
+      cropId: null,
+      growthProgress: 0,
+      moisture: 0,
+      fertility: 0,
+      hasSprinkler: false,
+      inGreenhouse: false,
+      crossSparkTimer: 0,
+    });
+  });
+  // 20..23: West Expansion Deed (2x2 plot adjacent on col -2..-1, row 1..2)
+  const westCoords = [
+    { row: 1, col: -2 },
+    { row: 1, col: -1 },
+    { row: 2, col: -2 },
+    { row: 2, col: -1 },
+  ];
+  westCoords.forEach((rc, idx) => {
+    beds.push({
+      id: 20 + idx,
+      row: rc.row,
+      col: rc.col,
+      state: 'locked',
+      cropId: null,
+      growthProgress: 0,
+      moisture: 0,
+      fertility: 0,
+      hasSprinkler: false,
+      inGreenhouse: false,
+      crossSparkTimer: 0,
+    });
+  });
   return beds;
 }
 
@@ -84,7 +168,10 @@ export function createInitialState(): GameState {
     weatherTimer: 65,
     puddleWetness: 0.35, // light morning dew puddles on first start
     wateringCanLevel: 1,
+    hoeLevel: 1,
+    basketLevel: 1,
     compost: 2,
+    weeds: 0,
     selectedTool: 'smart',
     selectedSeed: 'turnip',
     heldGiftCropId: null,
@@ -93,11 +180,32 @@ export function createInitialState(): GameState {
     campfireLit: false,
     shrineVisitedDay: 0,
     greenhouseUnlocked: false,
+    scarecrowBuilt: false,
     beehives: 0,
+    beehiveTimers: [0, 0],
+    beehiveReady: [null, null],
+    machines: createInitialMachines(),
+    orchard: createInitialOrchard(),
+    foragedToday: [],
+    cropOfTheDay: 'turnip',
+    portContract: null,
+    roofColor: 'terracotta',
+    decor: {
+      stonePaths: false,
+      flowerArch: false,
+      pennantGarland: false,
+    },
+    pet: 'none',
+    petDigCooldown: 50,
+    expansionEast: false,
+    expansionWest: false,
+    kitchenBuffTimer: 0,
     beds: createEmptyBeds(),
     seeds: { turnip: 5 },
     harvested: {},
-    discoveredCrops: ['turnip', 'radish', 'carrot', 'lettuce'],
+    goldHarvested: {},
+    pantry: {},
+    discoveredCrops: ['turnip', 'radish', 'carrot', 'lettuce', 'tulip'],
     villagers: {
       mei: { id: 'mei', xp: 100, hearts: 1, chapter: 0, talkedToday: false, giftedToday: false, lastVisitDay: 0 },
       barnaby: { id: 'barnaby', xp: 100, hearts: 1, chapter: 0, talkedToday: false, giftedToday: false, lastVisitDay: 0 },
@@ -135,6 +243,12 @@ export function createInitialState(): GameState {
       cropsHarvestedById: {},
       fishCaught: 0,
       bugsCaught: 0,
+      dishesCooked: 0,
+      artisanCrafted: 0,
+      foragedItems: 0,
+      fruitHarvested: 0,
+      crowsScared: 0,
+      petFinds: 0,
     },
     dailyLedger: createEmptyDailyLedger(1, 'spring', 1),
     settings: {
@@ -149,7 +263,9 @@ export function createInitialState(): GameState {
   };
 
   base.market = rollDailyMarket(base);
+  base.cropOfTheDay = rollCropOfTheDay(base);
   base.contracts = generateDailyContracts(base);
+  base.portContract = generatePortBulkContract(base);
   return base;
 }
 
@@ -181,29 +297,72 @@ export function hydrateState(saved: Partial<GameState> | null): GameState {
     },
   };
 
+  const mergedBeds: GardenBedData[] = fresh.beds.map((defaultBed, idx) => {
+    const oldBed = Array.isArray(saved.beds) ? saved.beds[idx] : undefined;
+    if (!oldBed) return defaultBed;
+    return {
+      ...defaultBed,
+      ...oldBed,
+      id: idx,
+      row: defaultBed.row,
+      col: defaultBed.col,
+      inGreenhouse: idx < 4,
+    };
+  });
+
+  const savedMachines = saved.machines;
+  const mergedMachines = createInitialMachines();
+  if (savedMachines) {
+    (['jam_maker', 'tea_dryer', 'flour_mill', 'seed_maker'] as const).forEach((mid) => {
+      if (savedMachines[mid]) {
+        mergedMachines[mid] = { ...mergedMachines[mid], ...savedMachines[mid] };
+      }
+    });
+  }
+
+  const mergedOrchard: FruitTreeSlot[] = fresh.orchard.map((slot, idx) => {
+    const oldSlot = Array.isArray(saved.orchard) ? saved.orchard[idx] : undefined;
+    return oldSlot ? { ...slot, ...oldSlot, id: idx } : slot;
+  });
+
   const merged: GameState = {
     ...fresh,
     ...saved,
+    version: SAVE_VERSION,
     puddleWetness:
       typeof saved.puddleWetness === 'number' && Number.isFinite(saved.puddleWetness)
         ? Math.max(0, Math.min(1, saved.puddleWetness))
         : fresh.puddleWetness,
+    hoeLevel: typeof saved.hoeLevel === 'number' ? Math.max(1, Math.min(4, saved.hoeLevel)) : 1,
+    basketLevel: typeof saved.basketLevel === 'number' ? Math.max(1, Math.min(4, saved.basketLevel)) : 1,
+    weeds: typeof saved.weeds === 'number' && Number.isFinite(saved.weeds) ? saved.weeds : 0,
     heldGiftCropId: saved.heldGiftCropId ?? null,
     inventorySort: saved.inventorySort ?? 'name',
     campfireBuilt: Boolean(saved.campfireBuilt),
     campfireLit: Boolean(saved.campfireLit),
+    scarecrowBuilt: Boolean(saved.scarecrowBuilt),
     shrineVisitedDay: typeof saved.shrineVisitedDay === 'number' ? saved.shrineVisitedDay : 0,
-    beds:
-      Array.isArray(saved.beds) && saved.beds.length === 16
-        ? saved.beds.map((b, i) => ({
-            ...fresh.beds[i],
-            ...b,
-            id: i,
-            row: Math.floor(i / 4),
-            col: i % 4,
-            inGreenhouse: Math.floor(i / 4) === 0,
-          }))
-        : fresh.beds,
+    beehiveTimers:
+      Array.isArray(saved.beehiveTimers) && saved.beehiveTimers.length === 2
+        ? [saved.beehiveTimers[0] ?? 0, saved.beehiveTimers[1] ?? 0]
+        : [0, 0],
+    beehiveReady:
+      Array.isArray(saved.beehiveReady) && saved.beehiveReady.length === 2
+        ? [saved.beehiveReady[0] ?? null, saved.beehiveReady[1] ?? null]
+        : [null, null],
+    machines: mergedMachines,
+    orchard: mergedOrchard,
+    foragedToday: Array.isArray(saved.foragedToday) ? saved.foragedToday : [],
+    cropOfTheDay: typeof saved.cropOfTheDay === 'string' && saved.cropOfTheDay ? saved.cropOfTheDay : fresh.cropOfTheDay,
+    portContract: saved.portContract ?? fresh.portContract,
+    roofColor: saved.roofColor ?? 'terracotta',
+    decor: { ...fresh.decor, ...(saved.decor ?? {}) },
+    pet: saved.pet ?? 'none',
+    petDigCooldown: typeof saved.petDigCooldown === 'number' ? saved.petDigCooldown : 50,
+    expansionEast: Boolean(saved.expansionEast),
+    expansionWest: Boolean(saved.expansionWest),
+    kitchenBuffTimer: typeof saved.kitchenBuffTimer === 'number' ? saved.kitchenBuffTimer : 0,
+    beds: mergedBeds,
     villagers: {
       mei: { ...fresh.villagers.mei, ...(saved.villagers?.mei ?? {}) },
       barnaby: { ...fresh.villagers.barnaby, ...(saved.villagers?.barnaby ?? {}) },
@@ -212,6 +371,8 @@ export function hydrateState(saved: Partial<GameState> | null): GameState {
     },
     seeds: { ...fresh.seeds, ...(saved.seeds ?? {}) },
     harvested: { ...(saved.harvested ?? {}) },
+    goldHarvested: { ...(saved.goldHarvested ?? {}) },
+    pantry: { ...(saved.pantry ?? {}) },
     discoveredCrops: Array.isArray(saved.discoveredCrops)
       ? Array.from(new Set([...fresh.discoveredCrops, ...saved.discoveredCrops]))
       : fresh.discoveredCrops,
@@ -223,11 +384,15 @@ export function hydrateState(saved: Partial<GameState> | null): GameState {
       ...(saved.stats ?? {}),
       fishCaught: saved.stats?.fishCaught ?? 0,
       bugsCaught: saved.stats?.bugsCaught ?? 0,
+      dishesCooked: saved.stats?.dishesCooked ?? 0,
+      artisanCrafted: saved.stats?.artisanCrafted ?? 0,
+      foragedItems: saved.stats?.foragedItems ?? 0,
+      fruitHarvested: saved.stats?.fruitHarvested ?? 0,
+      crowsScared: saved.stats?.crowsScared ?? 0,
+      petFinds: saved.stats?.petFinds ?? 0,
     },
     dailyLedger: mergedLedger,
     settings: { ...fresh.settings, ...(saved.settings ?? {}) },
-    market: saved.market && Object.keys(saved.market).length > 0 ? saved.market : fresh.market,
-    contracts: Array.isArray(saved.contracts) && saved.contracts.length > 0 ? saved.contracts : fresh.contracts,
     player,
   };
   return merged;
