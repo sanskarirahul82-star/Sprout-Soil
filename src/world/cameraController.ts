@@ -10,10 +10,11 @@ export interface TapEvent {
 const DEFAULT_DIST = 8.8;
 const MIN_DIST = 5.2;
 const MAX_DIST = 13.5;
-const DEFAULT_PITCH = 0.46; // ~26.4 deg above horizontal — frames path, crops, NPCs & golden horizon
-const MIN_PITCH = 0.22;
-const MAX_PITCH = 0.95;
+const DEFAULT_PITCH = 0.44; // ~25.2 deg above horizontal — frames path, crops, NPCs & painted sky horizon
+const MIN_PITCH = THREE.MathUtils.degToRad(-15); // -15 deg — free-look UP at sky dome, clouds, moon & stars
+const MAX_PITCH = THREE.MathUtils.degToRad(65); // +65 deg — high farm overview
 const TARGET_HEIGHT_OFFSET = 1.3;
+const MIN_GROUND_CLEARANCE = 0.55;
 
 const COLLIDER_HEIGHTS: Record<string, number> = {
   farmhouse: 5.0,
@@ -92,7 +93,8 @@ export class CameraController {
   private readonly focusPos = new THREE.Vector3();
   private focusRadius = 5.6;
 
-  private readonly pointers = new Map<number, { x: number; y: number }>();
+  private readonly pointers = new Map<number, { x: number; y: number; canOrbit: boolean }>();
+  private readonly lookTarget = new THREE.Vector3();
   private downPos = { x: 0, y: 0, time: 0 };
   private movedDist = 0;
   private lastPinchDist = 0;
@@ -216,8 +218,10 @@ export class CameraController {
   };
 
   private handlePointerDown = (e: PointerEvent): void => {
+    const rect = this.dom.getBoundingClientRect();
+    const onRightHalf = e.clientX >= rect.left + rect.width * 0.5;
     this.dom.setPointerCapture?.(e.pointerId);
-    this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, canOrbit: onRightHalf });
     if (this.pointers.size === 1) {
       this.downPos = { x: e.clientX, y: e.clientY, time: performance.now() };
       this.movedDist = 0;
@@ -238,12 +242,13 @@ export class CameraController {
     if (this.titleMode) return;
 
     if (this.pointers.size === 1) {
+      if (!prev.canOrbit) return;
       if (this.movedDist > 5) {
         this.lastOrbitTime = performance.now() * 0.001;
       }
-      this.desiredTheta -= dx * 0.0062;
+      this.desiredTheta -= dx * 0.0065;
       this.desiredPitch = THREE.MathUtils.clamp(
-        this.desiredPitch + dy * 0.0046,
+        this.desiredPitch + dy * 0.0052,
         MIN_PITCH,
         MAX_PITCH
       );
@@ -341,15 +346,21 @@ export class CameraController {
     const cosP = Math.cos(this.pitch);
     const sinP = Math.sin(this.pitch);
     const camX = this.target.x + effectiveDist * cosP * Math.sin(this.theta);
-    let camY = this.target.y + effectiveDist * sinP;
+    const rawCamY = this.target.y + effectiveDist * sinP;
     const camZ = this.target.z + effectiveDist * cosP * Math.cos(this.theta);
 
-    // Keep camera cleanly above terrain & hills
-    const minGroundY = getTerrainHeight(camX, camZ) + 1.1;
-    if (camY < minGroundY) camY = minGroundY;
+    // Keep camera safely above terrain & hills while preserving requested upward look angle
+    const minGroundY = getTerrainHeight(camX, camZ) + MIN_GROUND_CLEARANCE;
+    let camY = rawCamY;
+    let lookDeficit = 0;
+    if (camY < minGroundY) {
+      lookDeficit = minGroundY - camY;
+      camY = minGroundY;
+    }
 
+    this.lookTarget.set(this.target.x, this.target.y + lookDeficit, this.target.z);
     this.camera.position.set(camX, camY, camZ);
-    this.camera.lookAt(this.target);
+    this.camera.lookAt(this.lookTarget);
   }
 
   public update(dt: number): void {

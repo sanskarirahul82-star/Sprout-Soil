@@ -76,20 +76,20 @@ function paintGrass(): HTMLCanvasElement {
   const [canvas, ctx] = makeCanvas(S);
   const rand = mulberry32(1042);
 
-  // Warm meadow base coat
-  ctx.fillStyle = '#7dae5b';
+  // Clean sunlit meadow base coat (softer, less muddy)
+  ctx.fillStyle = '#89bb64';
   ctx.fillRect(0, 0, S, S);
 
-  // Soft painterly dappled patches (sunlit golden-green & cooler sage shade)
-  const patchColors = ['#8ec064', '#9bc96b', '#6d9d52', '#64924c', '#a2cf70'];
-  for (let i = 0; i < 64; i++) {
+  // Broad airy painterly light/shade washes so large fields never look noisy or repetitive
+  const patchColors = ['#98c96e', '#a3d175', '#7bae59', '#73a552', '#abdb7c'];
+  for (let i = 0; i < 38; i++) {
     const x = rand() * S;
     const y = rand() * S;
-    const rx = 28 + rand() * 58;
-    const ry = 20 + rand() * 44;
+    const rx = 56 + rand() * 88;
+    const ry = 42 + rand() * 64;
     const rot = rand() * Math.PI;
     const col = patchColors[Math.floor(rand() * patchColors.length)];
-    const alpha = 0.22 + rand() * 0.2;
+    const alpha = 0.24 + rand() * 0.14;
     drawWrapped(
       S,
       (ox, oy) => {
@@ -105,20 +105,20 @@ function paintGrass(): HTMLCanvasElement {
       },
       x,
       y,
-      Math.max(rx, ry) + 2
+      Math.max(rx, ry) + 4
     );
   }
 
-  // Visible curved brushstroke grass blades
-  const bladeColors = ['#578342', '#6a9b4c', '#82b658', '#a3ce6b', '#b5da78', '#4f7a3c'];
-  for (let i = 0; i < 540; i++) {
+  // Soft curved cel-shaded grass blade tufts grouped gently
+  const bladeColors = ['#6b9d4c', '#7ab157', '#9dd06f', '#b4de82'];
+  for (let i = 0; i < 190; i++) {
     const x = rand() * S;
     const y = rand() * S;
-    const h = 11 + rand() * 16;
-    const lean = (rand() - 0.5) * 14;
-    const lw = 1.6 + rand() * 2.2;
+    const h = 14 + rand() * 14;
+    const lean = (rand() - 0.5) * 12;
+    const lw = 2.0 + rand() * 1.8;
     const col = bladeColors[Math.floor(rand() * bladeColors.length)];
-    const alpha = 0.45 + rand() * 0.35;
+    const alpha = 0.42 + rand() * 0.24;
     drawWrapped(
       S,
       (ox, oy) => {
@@ -139,12 +139,12 @@ function paintGrass(): HTMLCanvasElement {
     );
   }
 
-  // Tiny painted clover tufts & sunlit flower flecks
-  for (let i = 0; i < 58; i++) {
+  // Clean painted clover clusters & crisp occasional daisies
+  for (let i = 0; i < 34; i++) {
     const x = rand() * S;
     const y = rand() * S;
-    const isDaisy = rand() < 0.24;
-    const r = isDaisy ? 2.4 + rand() * 1.4 : 2.8 + rand() * 2.2;
+    const isDaisy = rand() < 0.26;
+    const r = isDaisy ? 2.8 + rand() * 1.2 : 3.4 + rand() * 2.0;
     drawWrapped(
       S,
       (ox, oy) => {
@@ -152,25 +152,25 @@ function paintGrass(): HTMLCanvasElement {
         const cx = x + ox;
         const cy = y + oy;
         if (isDaisy) {
-          ctx.fillStyle = rand() < 0.55 ? '#fff8df' : '#ffe384';
-          ctx.globalAlpha = 0.82;
+          ctx.fillStyle = rand() < 0.6 ? '#fffaf0' : '#ffe685';
+          ctx.globalAlpha = 0.9;
           for (let p = 0; p < 5; p++) {
             const a = (p / 5) * Math.PI * 2;
             ctx.beginPath();
-            ctx.arc(cx + Math.cos(a) * r, cy + Math.sin(a) * r, r * 0.65, 0, Math.PI * 2);
+            ctx.arc(cx + Math.cos(a) * r, cy + Math.sin(a) * r, r * 0.62, 0, Math.PI * 2);
             ctx.fill();
           }
           ctx.fillStyle = '#f2b84b';
           ctx.beginPath();
-          ctx.arc(cx, cy, r * 0.55, 0, Math.PI * 2);
+          ctx.arc(cx, cy, r * 0.52, 0, Math.PI * 2);
           ctx.fill();
         } else {
-          ctx.fillStyle = rand() < 0.5 ? '#5c8c45' : '#85ba5c';
-          ctx.globalAlpha = 0.52;
+          ctx.fillStyle = rand() < 0.5 ? '#6d9f4d' : '#96c968';
+          ctx.globalAlpha = 0.48;
           for (let p = 0; p < 3; p++) {
             const a = (p / 3) * Math.PI * 2 + 0.4;
             ctx.beginPath();
-            ctx.arc(cx + Math.cos(a) * r * 0.8, cy + Math.sin(a) * r * 0.8, r * 0.72, 0, Math.PI * 2);
+            ctx.arc(cx + Math.cos(a) * r * 0.78, cy + Math.sin(a) * r * 0.78, r * 0.7, 0, Math.PI * 2);
             ctx.fill();
           }
         }
@@ -190,21 +190,21 @@ function paintCobble(): HTMLCanvasElement {
   const [canvas, ctx] = makeCanvas(S);
   const rand = mulberry32(2087);
 
-  // Warm mossy mortar bed
-  ctx.fillStyle = '#8b846d';
+  // Richer mossy mortar bed for crisp figure-ground contrast
+  ctx.fillStyle = '#6c7356';
   ctx.fillRect(0, 0, S, S);
 
-  // Soft moss creeping inside mortar seams
-  for (let i = 0; i < 95; i++) {
+  // Lush moss washes tucked along seams
+  for (let i = 0; i < 82; i++) {
     const x = rand() * S;
     const y = rand() * S;
-    const r = 10 + rand() * 24;
+    const r = 12 + rand() * 24;
     drawWrapped(
       S,
       (ox, oy) => {
         ctx.save();
-        ctx.globalAlpha = 0.3 + rand() * 0.25;
-        ctx.fillStyle = rand() < 0.5 ? '#759153' : '#6c804e';
+        ctx.globalAlpha = 0.42 + rand() * 0.25;
+        ctx.fillStyle = rand() < 0.55 ? '#6d9949' : '#7ea854';
         ctx.beginPath();
         ctx.arc(x + ox, y + oy, r, 0, Math.PI * 2);
         ctx.fill();
@@ -216,8 +216,8 @@ function paintCobble(): HTMLCanvasElement {
     );
   }
 
-  // Offset cobblestone courses — warm cream, taupe, sandstone & ochre
-  const stonePalette = ['#d8ccb4', '#cbbca0', '#dfd2ba', '#bfa98d', '#d3be9c', '#c6b59f', '#e5dac3'];
+  // Offset warm cream/sandstone cobblestones with crisp cel-shaded bevels & mossy edges
+  const stonePalette = ['#ece2ce', '#e0d3b9', '#f2ead7', '#d4c3a5', '#e4d3b6', '#dacab0', '#f0e7d4'];
   const rows = 8;
   const rowH = S / rows;
   for (let row = 0; row < rows; row++) {
@@ -225,15 +225,15 @@ function paintCobble(): HTMLCanvasElement {
     const cellW = S / cols;
     const rowShift = row % 2 === 1 ? cellW * 0.5 : 0;
     for (let col = 0; col < cols; col++) {
-      const jitterX = (rand() - 0.5) * 8;
-      const jitterY = (rand() - 0.5) * 6;
+      const jitterX = (rand() - 0.5) * 6;
+      const jitterY = (rand() - 0.5) * 5;
       const cx = (col * cellW + cellW * 0.5 + rowShift + jitterX + S) % S;
       const cy = (row * rowH + rowH * 0.5 + jitterY + S) % S;
-      const w = cellW * (0.76 + rand() * 0.14);
-      const h = rowH * (0.72 + rand() * 0.14);
-      const rot = (rand() - 0.5) * 0.16;
+      const w = cellW * (0.78 + rand() * 0.12);
+      const h = rowH * (0.74 + rand() * 0.12);
+      const rot = (rand() - 0.5) * 0.12;
       const baseCol = stonePalette[Math.floor(rand() * stonePalette.length)];
-      const hasMossEdge = rand() < 0.28;
+      const hasMossEdge = rand() < 0.46;
 
       drawWrapped(
         S,
@@ -242,37 +242,36 @@ function paintCobble(): HTMLCanvasElement {
           ctx.translate(cx + ox, cy + oy);
           ctx.rotate(rot);
 
-          // Dark mortar rim shadow
-          ctx.fillStyle = 'rgba(72, 62, 48, 0.42)';
-          roundRect(ctx, -w * 0.5 + 1, -h * 0.5 + 3, w, h, Math.min(w, h) * 0.3);
+          // Crisp mortar bevel shadow under stone
+          ctx.fillStyle = 'rgba(58, 52, 38, 0.58)';
+          roundRect(ctx, -w * 0.5 + 1, -h * 0.5 + 3.5, w, h, Math.min(w, h) * 0.28);
           ctx.fill();
 
-          // Stone body
+          // Main clean stone face
           ctx.fillStyle = baseCol;
-          roundRect(ctx, -w * 0.5, -h * 0.5, w, h, Math.min(w, h) * 0.3);
+          roundRect(ctx, -w * 0.5, -h * 0.5, w, h, Math.min(w, h) * 0.28);
           ctx.fill();
 
-          // Painterly top sunlit highlight brush
-          ctx.fillStyle = 'rgba(255, 248, 228, 0.42)';
-          roundRect(ctx, -w * 0.38, -h * 0.38, w * 0.68, h * 0.34, Math.min(w, h) * 0.22);
+          // Crisp painted cel-shaded top sunlit rim highlight
+          ctx.fillStyle = 'rgba(255, 252, 240, 0.62)';
+          roundRect(ctx, -w * 0.42, -h * 0.42, w * 0.78, h * 0.34, Math.min(w, h) * 0.2);
           ctx.fill();
 
-          // Subtle lower bevel shading
-          ctx.fillStyle = 'rgba(110, 92, 70, 0.2)';
-          roundRect(ctx, -w * 0.42, h * 0.08, w * 0.84, h * 0.32, Math.min(w, h) * 0.18);
+          // Lower warm bevel shadow band
+          ctx.fillStyle = 'rgba(130, 108, 82, 0.22)';
+          roundRect(ctx, -w * 0.42, h * 0.12, w * 0.84, h * 0.28, Math.min(w, h) * 0.16);
           ctx.fill();
 
-          // Faint speckle texture
-          ctx.fillStyle = 'rgba(96, 84, 68, 0.16)';
-          ctx.beginPath();
-          ctx.arc(-w * 0.15, h * 0.08, 2.2, 0, Math.PI * 2);
-          ctx.arc(w * 0.22, -h * 0.05, 1.8, 0, Math.PI * 2);
-          ctx.fill();
-
+          // Creeping mossy cobblestone edge accents
           if (hasMossEdge) {
-            ctx.fillStyle = 'rgba(108, 142, 68, 0.42)';
+            ctx.fillStyle = 'rgba(104, 152, 62, 0.68)';
+            const side = rand() < 0.5 ? -1 : 1;
             ctx.beginPath();
-            ctx.ellipse(-w * 0.32, h * 0.3, w * 0.22, h * 0.16, -0.3, 0, Math.PI * 2);
+            ctx.ellipse(side * w * 0.34, h * 0.3, w * 0.22, h * 0.18, side * 0.28, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = 'rgba(154, 198, 92, 0.55)';
+            ctx.beginPath();
+            ctx.ellipse(side * w * 0.3, h * 0.26, w * 0.11, h * 0.09, side * 0.2, 0, Math.PI * 2);
             ctx.fill();
           }
           ctx.restore();
@@ -292,16 +291,16 @@ function paintDirt(): HTMLCanvasElement {
   const [canvas, ctx] = makeCanvas(S);
   const rand = mulberry32(3191);
 
-  ctx.fillStyle = '#c8a675';
+  ctx.fillStyle = '#d4b282';
   ctx.fillRect(0, 0, S, S);
 
-  // Warm ochre & umber mottling
-  const blotches = ['#d7b887', '#b89462', '#cca97a', '#dec194', '#ae8a5a'];
-  for (let i = 0; i < 84; i++) {
+  // Clean broad warm ochre & golden-sand washes
+  const blotches = ['#e0c294', '#c6a270', '#d8b686', '#e7cea3', '#be9a68'];
+  for (let i = 0; i < 46; i++) {
     const x = rand() * S;
     const y = rand() * S;
-    const rx = 24 + rand() * 54;
-    const ry = 16 + rand() * 34;
+    const rx = 40 + rand() * 72;
+    const ry = 26 + rand() * 44;
     const rot = rand() * Math.PI;
     const col = blotches[Math.floor(rand() * blotches.length)];
     drawWrapped(
@@ -310,7 +309,7 @@ function paintDirt(): HTMLCanvasElement {
         ctx.save();
         ctx.translate(x + ox, y + oy);
         ctx.rotate(rot);
-        ctx.globalAlpha = 0.24 + rand() * 0.2;
+        ctx.globalAlpha = 0.24 + rand() * 0.16;
         ctx.fillStyle = col;
         ctx.beginPath();
         ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
@@ -319,24 +318,24 @@ function paintDirt(): HTMLCanvasElement {
       },
       x,
       y,
-      Math.max(rx, ry) + 2
+      Math.max(rx, ry) + 4
     );
   }
 
-  // Brushed packed-trail strokes
-  for (let i = 0; i < 190; i++) {
+  // Soft packed-trail sweeps
+  for (let i = 0; i < 95; i++) {
     const x = rand() * S;
     const y = rand() * S;
-    const len = 18 + rand() * 44;
-    const ang = (rand() - 0.5) * 0.35;
+    const len = 26 + rand() * 52;
+    const ang = (rand() - 0.5) * 0.26;
     drawWrapped(
       S,
       (ox, oy) => {
         ctx.save();
         ctx.translate(x + ox, y + oy);
         ctx.rotate(ang);
-        ctx.strokeStyle = rand() < 0.5 ? 'rgba(138, 102, 62, 0.24)' : 'rgba(240, 218, 178, 0.28)';
-        ctx.lineWidth = 2 + rand() * 3;
+        ctx.strokeStyle = rand() < 0.5 ? 'rgba(154, 114, 70, 0.2)' : 'rgba(248, 229, 192, 0.28)';
+        ctx.lineWidth = 2.6 + rand() * 3;
         ctx.lineCap = 'round';
         ctx.beginPath();
         ctx.moveTo(-len * 0.5, 0);
@@ -350,20 +349,20 @@ function paintDirt(): HTMLCanvasElement {
     );
   }
 
-  // Tiny warm pebbles
-  const pebbles = ['#e1d1b4', '#b49a79', '#998062', '#cbb593'];
-  for (let i = 0; i < 130; i++) {
+  // Sparse crisp warm pebbles
+  const pebbles = ['#ede0c7', '#c5ab87', '#aa8f6c', '#d8c3a2'];
+  for (let i = 0; i < 54; i++) {
     const x = rand() * S;
     const y = rand() * S;
-    const rx = 2.5 + rand() * 4.5;
-    const ry = rx * (0.65 + rand() * 0.3);
+    const rx = 2.8 + rand() * 4.2;
+    const ry = rx * (0.65 + rand() * 0.25);
     const col = pebbles[Math.floor(rand() * pebbles.length)];
     drawWrapped(
       S,
       (ox, oy) => {
         ctx.save();
         ctx.fillStyle = col;
-        ctx.globalAlpha = 0.72;
+        ctx.globalAlpha = 0.78;
         ctx.beginPath();
         ctx.ellipse(x + ox, y + oy, rx, ry, rand() * Math.PI, 0, Math.PI * 2);
         ctx.fill();
@@ -383,67 +382,69 @@ function paintTimber(): HTMLCanvasElement {
   const [canvas, ctx] = makeCanvas(S);
   const rand = mulberry32(4217);
 
-  ctx.fillStyle = '#a4774c';
+  // Warmer honey-cedar timber base
+  ctx.fillStyle = '#bc854f';
   ctx.fillRect(0, 0, S, S);
 
   const plankCount = 8;
   const plankH = S / plankCount;
-  const plankColors = ['#a87a50', '#9d6f45', '#b5865a', '#966941', '#b08256', '#a17349'];
+  const plankColors = ['#c28b54', '#b47d47', '#cd965d', '#ab7440', '#c89058', '#ba834d'];
 
   for (let p = 0; p < plankCount; p++) {
     const y0 = p * plankH;
     ctx.fillStyle = plankColors[Math.floor(rand() * plankColors.length)];
     ctx.fillRect(0, y0, S, plankH);
 
-    // Subtle sunlit top edge & bottom shadow edge
-    ctx.fillStyle = 'rgba(246, 214, 168, 0.22)';
-    ctx.fillRect(0, y0 + 2, S, plankH * 0.2);
-    ctx.fillStyle = 'rgba(74, 46, 24, 0.2)';
-    ctx.fillRect(0, y0 + plankH - 8, S, 8);
+    // Crisp sunlit top bevel & warm lower shade band
+    ctx.fillStyle = 'rgba(255, 228, 178, 0.34)';
+    ctx.fillRect(0, y0 + 3, S, plankH * 0.22);
+    ctx.fillStyle = 'rgba(84, 48, 22, 0.24)';
+    ctx.fillRect(0, y0 + plankH - 10, S, 10);
 
-    // Painted wood grain curves
-    for (let g = 0; g < 14; g++) {
-      const gy = y0 + 6 + rand() * (plankH - 12);
-      const wave = (rand() - 0.5) * 7;
-      ctx.strokeStyle = rand() < 0.65 ? 'rgba(84, 52, 26, 0.24)' : 'rgba(235, 198, 148, 0.2)';
-      ctx.lineWidth = 1.2 + rand() * 1.8;
+    // Clean warm sweeping wood grain strokes
+    for (let g = 0; g < 10; g++) {
+      const gy = y0 + 8 + rand() * (plankH - 16);
+      const wave = (rand() - 0.5) * 6;
+      ctx.strokeStyle = rand() < 0.6 ? 'rgba(98, 56, 24, 0.26)' : 'rgba(250, 214, 158, 0.28)';
+      ctx.lineWidth = 1.6 + rand() * 1.8;
+      ctx.lineCap = 'round';
       ctx.beginPath();
       ctx.moveTo(0, gy);
       ctx.bezierCurveTo(S * 0.33, gy + wave, S * 0.66, gy - wave, S, gy);
       ctx.stroke();
     }
 
-    // Occasional cozy knot
-    if (rand() < 0.6) {
-      const kx = 50 + rand() * (S - 100);
-      const ky = y0 + plankH * (0.3 + rand() * 0.4);
-      const krx = 12 + rand() * 10;
-      const kry = 6 + rand() * 4;
-      ctx.strokeStyle = 'rgba(76, 48, 22, 0.34)';
-      ctx.lineWidth = 1.8;
+    // Occasional clean stylized knot
+    if (rand() < 0.5) {
+      const kx = 60 + rand() * (S - 120);
+      const ky = y0 + plankH * (0.35 + rand() * 0.3);
+      const krx = 12 + rand() * 9;
+      const kry = 6 + rand() * 3.5;
+      ctx.strokeStyle = 'rgba(88, 50, 22, 0.36)';
+      ctx.lineWidth = 2.0;
       ctx.beginPath();
       ctx.ellipse(kx, ky, krx, kry, 0, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.fillStyle = 'rgba(72, 44, 20, 0.28)';
+      ctx.fillStyle = 'rgba(82, 46, 20, 0.3)';
       ctx.beginPath();
       ctx.ellipse(kx, ky, krx * 0.42, kry * 0.48, 0, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Horizontal seam
-    ctx.fillStyle = '#5c3c22';
-    ctx.fillRect(0, y0, S, 3);
+    // Clean horizontal seam
+    ctx.fillStyle = '#5c361c';
+    ctx.fillRect(0, y0, S, 3.5);
 
-    // Vertical end joint + twin iron nail dots
+    // Vertical end joint + warm iron nail dots
     const jx = ((p * 173 + 90) % (S - 60)) + 30;
-    ctx.fillStyle = 'rgba(66, 42, 22, 0.65)';
-    ctx.fillRect(jx, y0, 3, plankH);
-    ctx.fillStyle = 'rgba(62, 54, 48, 0.65)';
+    ctx.fillStyle = 'rgba(72, 40, 18, 0.72)';
+    ctx.fillRect(jx, y0, 3.5, plankH);
+    ctx.fillStyle = 'rgba(64, 52, 44, 0.7)';
     ctx.beginPath();
-    ctx.arc(jx - 9, y0 + plankH * 0.3, 2.5, 0, Math.PI * 2);
-    ctx.arc(jx - 9, y0 + plankH * 0.72, 2.5, 0, Math.PI * 2);
-    ctx.arc(jx + 12, y0 + plankH * 0.3, 2.5, 0, Math.PI * 2);
-    ctx.arc(jx + 12, y0 + plankH * 0.72, 2.5, 0, Math.PI * 2);
+    ctx.arc(jx - 9, y0 + plankH * 0.3, 2.8, 0, Math.PI * 2);
+    ctx.arc(jx - 9, y0 + plankH * 0.72, 2.8, 0, Math.PI * 2);
+    ctx.arc(jx + 12, y0 + plankH * 0.3, 2.8, 0, Math.PI * 2);
+    ctx.arc(jx + 12, y0 + plankH * 0.72, 2.8, 0, Math.PI * 2);
     ctx.fill();
   }
 
@@ -455,11 +456,11 @@ function paintMossStone(): HTMLCanvasElement {
   const [canvas, ctx] = makeCanvas(S);
   const rand = mulberry32(5309);
 
-  // Dark mossy mortar
-  ctx.fillStyle = '#5a6350';
+  // Crisp mossy mortar
+  ctx.fillStyle = '#536048';
   ctx.fillRect(0, 0, S, S);
 
-  const stoneColors = ['#9c9c92', '#8f9086', '#a8a599', '#8a8c84', '#b0aa9c', '#95988b'];
+  const stoneColors = ['#aba99d', '#9c9b90', '#b8b3a5', '#95978d', '#beb7a8', '#a3a697'];
   const rows = 6;
   const rowH = S / rows;
 
@@ -473,7 +474,7 @@ function paintMossStone(): HTMLCanvasElement {
       const w = cellW * (0.86 + rand() * 0.08);
       const h = rowH * (0.8 + rand() * 0.1);
       const base = stoneColors[Math.floor(rand() * stoneColors.length)];
-      const mossy = rand() < 0.6;
+      const mossy = rand() < 0.58;
 
       drawWrapped(
         S,
@@ -484,23 +485,23 @@ function paintMossStone(): HTMLCanvasElement {
           roundRect(ctx, -w * 0.5, -h * 0.5, w, h, 14);
           ctx.fill();
 
-          // Warm top highlight
-          ctx.fillStyle = 'rgba(242, 240, 224, 0.25)';
+          // Crisp sunlit top bevel
+          ctx.fillStyle = 'rgba(255, 252, 238, 0.36)';
           roundRect(ctx, -w * 0.44, -h * 0.42, w * 0.88, h * 0.3, 10);
           ctx.fill();
 
-          // Lower cool shadow
-          ctx.fillStyle = 'rgba(54, 58, 52, 0.25)';
-          roundRect(ctx, -w * 0.44, h * 0.12, w * 0.88, h * 0.3, 10);
+          // Clean cool lower shade
+          ctx.fillStyle = 'rgba(48, 52, 46, 0.28)';
+          roundRect(ctx, -w * 0.44, h * 0.14, w * 0.88, h * 0.28, 10);
           ctx.fill();
 
-          // Painterly moss patches creeping from edges
+          // Vibrant moss cushions creeping from edges
           if (mossy) {
-            ctx.fillStyle = rand() < 0.5 ? 'rgba(98, 138, 66, 0.58)' : 'rgba(116, 152, 72, 0.48)';
+            ctx.fillStyle = rand() < 0.5 ? 'rgba(98, 148, 62, 0.68)' : 'rgba(118, 166, 70, 0.56)';
             const mx = (rand() - 0.5) * w * 0.5;
             const my = rand() < 0.5 ? -h * 0.35 : h * 0.34;
             ctx.beginPath();
-            ctx.ellipse(mx, my, 18 + rand() * 18, 9 + rand() * 10, (rand() - 0.5) * 0.5, 0, Math.PI * 2);
+            ctx.ellipse(mx, my, 20 + rand() * 18, 10 + rand() * 10, (rand() - 0.5) * 0.45, 0, Math.PI * 2);
             ctx.fill();
           }
 
@@ -521,14 +522,14 @@ function paintRoofTile(): HTMLCanvasElement {
   const [canvas, ctx] = makeCanvas(S);
   const rand = mulberry32(6421);
 
-  ctx.fillStyle = '#9c4e36';
+  ctx.fillStyle = '#99462f';
   ctx.fillRect(0, 0, S, S);
 
   const rows = 8;
   const cols = 8;
   const tileH = S / rows;
   const tileW = S / cols;
-  const palette = ['#c96949', '#be5e41', '#d47452', '#b5563b', '#cc6f4e', '#c06246'];
+  const palette = ['#d86f4c', '#cb6242', '#e07a55', '#c1593c', '#d46c4a', '#c96144'];
 
   for (let row = 0; row < rows; row++) {
     const y = row * tileH;
@@ -537,17 +538,17 @@ function paintRoofTile(): HTMLCanvasElement {
       const x = col * tileW + shift;
       const colHex = palette[Math.floor(rand() * palette.length)];
 
-      // Drop shadow under scallop edge
-      ctx.fillStyle = 'rgba(72, 28, 18, 0.45)';
+      // Clean shadow under scallop edge
+      ctx.fillStyle = 'rgba(66, 24, 14, 0.52)';
       ctx.beginPath();
       ctx.moveTo(x, y);
       ctx.lineTo(x + tileW, y);
-      ctx.lineTo(x + tileW, y + tileH * 0.72 + 5);
-      ctx.quadraticCurveTo(x + tileW * 0.5, y + tileH * 1.18 + 5, x, y + tileH * 0.72 + 5);
+      ctx.lineTo(x + tileW, y + tileH * 0.72 + 5.5);
+      ctx.quadraticCurveTo(x + tileW * 0.5, y + tileH * 1.18 + 5.5, x, y + tileH * 0.72 + 5.5);
       ctx.closePath();
       ctx.fill();
 
-      // Terracotta shingle body
+      // Rich terracotta shingle body
       ctx.fillStyle = colHex;
       ctx.beginPath();
       ctx.moveTo(x + 1, y);
@@ -557,19 +558,19 @@ function paintRoofTile(): HTMLCanvasElement {
       ctx.closePath();
       ctx.fill();
 
-      // Painted sunlit rim stroke along scallop
-      ctx.strokeStyle = 'rgba(255, 224, 182, 0.32)';
-      ctx.lineWidth = 2.4;
+      // Crisp sunlit rim stroke along scallop
+      ctx.strokeStyle = 'rgba(255, 232, 194, 0.45)';
+      ctx.lineWidth = 2.8;
       ctx.beginPath();
-      ctx.moveTo(x + 6, y + tileH * 0.66);
-      ctx.quadraticCurveTo(x + tileW * 0.5, y + tileH * 1.02, x + tileW - 6, y + tileH * 0.66);
+      ctx.moveTo(x + 6, y + tileH * 0.65);
+      ctx.quadraticCurveTo(x + tileW * 0.5, y + tileH * 1.0, x + tileW - 6, y + tileH * 0.65);
       ctx.stroke();
 
-      // Soft moss fleck on occasional roof tile
+      // Occasional subtle moss fleck
       if (rand() < 0.14) {
-        ctx.fillStyle = 'rgba(116, 148, 70, 0.42)';
+        ctx.fillStyle = 'rgba(116, 158, 72, 0.5)';
         ctx.beginPath();
-        ctx.ellipse(x + tileW * (0.3 + rand() * 0.4), y + tileH * 0.56, 8, 5, 0.2, 0, Math.PI * 2);
+        ctx.ellipse(x + tileW * (0.3 + rand() * 0.4), y + tileH * 0.56, 8.5, 5, 0.2, 0, Math.PI * 2);
         ctx.fill();
       }
     }
@@ -672,24 +673,29 @@ function paintBark(): HTMLCanvasElement {
   const [canvas, ctx] = makeCanvas(S);
   const rand = mulberry32(8831);
 
-  ctx.fillStyle = '#6f4e37';
+  // Rich warm-chestnut bark base
+  ctx.fillStyle = '#755036';
   ctx.fillRect(0, 0, S, S);
 
-  // Stylized vertical bark ridges and deep mossy crevices
-  const stripes = ['#5b3e2b', '#7b583e', '#866246', '#4f3524', '#725138'];
-  for (let i = 0; i < 110; i++) {
+  // Bold stylized vertical cel-shaded bark plates
+  const stripes = ['#875d3f', '#946847', '#63422b', '#7d563a', '#593b27'];
+  for (let i = 0; i < 62; i++) {
     const x = rand() * S;
-    const w = 6 + rand() * 14;
+    const w = 14 + rand() * 20;
     const y0 = rand() * S;
-    const h = 80 + rand() * 180;
+    const h = 96 + rand() * 190;
     const col = stripes[Math.floor(rand() * stripes.length)];
     drawWrapped(
       S,
       (ox, oy) => {
         ctx.save();
         ctx.fillStyle = col;
-        ctx.globalAlpha = 0.55;
-        roundRect(ctx, x + ox, y0 + oy, w, h, w * 0.45);
+        ctx.globalAlpha = 0.72;
+        roundRect(ctx, x + ox, y0 + oy, w, h, w * 0.44);
+        ctx.fill();
+        // Crisp warm highlight ridge along plate left edge
+        ctx.fillStyle = 'rgba(222, 174, 126, 0.24)';
+        roundRect(ctx, x + ox + 2, y0 + oy + 8, w * 0.34, h - 16, w * 0.2);
         ctx.fill();
         ctx.restore();
       },
@@ -699,18 +705,18 @@ function paintBark(): HTMLCanvasElement {
     );
   }
 
-  // Painted dark crack strokes
-  for (let i = 0; i < 72; i++) {
+  // Crisp deep crevice lines separating bark slabs
+  for (let i = 0; i < 48; i++) {
     const x = rand() * S;
     const y0 = rand() * S;
-    const h = 45 + rand() * 110;
-    const wobble = (rand() - 0.5) * 14;
+    const h = 60 + rand() * 120;
+    const wobble = (rand() - 0.5) * 10;
     drawWrapped(
       S,
       (ox, oy) => {
         ctx.save();
-        ctx.strokeStyle = 'rgba(42, 26, 16, 0.52)';
-        ctx.lineWidth = 2.4 + rand() * 2.2;
+        ctx.strokeStyle = 'rgba(42, 24, 14, 0.62)';
+        ctx.lineWidth = 3.0 + rand() * 1.8;
         ctx.lineCap = 'round';
         ctx.beginPath();
         ctx.moveTo(x + ox, y0 + oy);
@@ -724,17 +730,17 @@ function paintBark(): HTMLCanvasElement {
     );
   }
 
-  // Soft green moss creeping in crevices
-  for (let i = 0; i < 24; i++) {
+  // Clean sunlit moss cushions tucked into bark hollows
+  for (let i = 0; i < 16; i++) {
     const x = rand() * S;
     const y = rand() * S;
-    const rx = 5 + rand() * 8;
-    const ry = 18 + rand() * 28;
+    const rx = 7 + rand() * 9;
+    const ry = 18 + rand() * 26;
     drawWrapped(
       S,
       (ox, oy) => {
         ctx.save();
-        ctx.fillStyle = 'rgba(102, 138, 68, 0.36)';
+        ctx.fillStyle = 'rgba(108, 152, 68, 0.52)';
         ctx.beginPath();
         ctx.ellipse(x + ox, y + oy, rx, ry, 0, 0, Math.PI * 2);
         ctx.fill();
@@ -798,16 +804,16 @@ function paintPlaster(): HTMLCanvasElement {
   const [canvas, ctx] = makeCanvas(S);
   const rand = mulberry32(11177);
 
-  ctx.fillStyle = '#f3ead8';
+  ctx.fillStyle = '#f8f1e2';
   ctx.fillRect(0, 0, S, S);
 
-  // Faint cross-brushed lime-plaster mottling
-  const tones = ['#efe2cb', '#f7f1e3', '#e8d9c0', '#fcf7ec'];
-  for (let i = 0; i < 65; i++) {
+  // Broad warm sunlit lime-plaster washes
+  const tones = ['#f3e7d1', '#fcf7ec', '#ede0c8', '#fffbf2'];
+  for (let i = 0; i < 36; i++) {
     const x = rand() * S;
     const y = rand() * S;
-    const rx = 18 + rand() * 34;
-    const ry = 12 + rand() * 24;
+    const rx = 28 + rand() * 44;
+    const ry = 20 + rand() * 34;
     const col = tones[Math.floor(rand() * tones.length)];
     drawWrapped(
       S,
@@ -816,7 +822,7 @@ function paintPlaster(): HTMLCanvasElement {
         ctx.translate(x + ox, y + oy);
         ctx.rotate(rand() * Math.PI);
         ctx.fillStyle = col;
-        ctx.globalAlpha = 0.32;
+        ctx.globalAlpha = 0.34;
         ctx.beginPath();
         ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
         ctx.fill();
@@ -828,13 +834,13 @@ function paintPlaster(): HTMLCanvasElement {
     );
   }
 
-  // Tiny warm straw/sand flecks authentic to cottage plaster
-  for (let i = 0; i < 110; i++) {
+  // Subtle warm sand flecks
+  for (let i = 0; i < 42; i++) {
     const x = rand() * S;
     const y = rand() * S;
-    ctx.fillStyle = rand() < 0.5 ? 'rgba(176, 152, 118, 0.22)' : 'rgba(255, 252, 240, 0.35)';
+    ctx.fillStyle = rand() < 0.5 ? 'rgba(186, 160, 124, 0.18)' : 'rgba(255, 253, 245, 0.36)';
     ctx.beginPath();
-    ctx.arc(x, y, 0.9 + rand() * 1.4, 0, Math.PI * 2);
+    ctx.arc(x, y, 0.9 + rand() * 1.1, 0, Math.PI * 2);
     ctx.fill();
   }
 
