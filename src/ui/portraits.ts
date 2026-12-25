@@ -63,6 +63,57 @@ function renderEyesAndBrows(expr: Expression, eyeColor: string, browColor: strin
   }
 }
 
+function renderExpressionAccents(expr: Expression): string {
+  switch (expr) {
+    case 'blush':
+      return `
+        <g stroke="#e86f88" stroke-width="2.1" stroke-linecap="round" opacity="0.72">
+          <path d="M73 141l-2.5 5M78 142l-2.5 5M83 142l-2.5 5"/>
+          <path d="M153 142l-2.5 5M158 142l-2.5 5M163 141l-2.5 5"/>
+        </g>
+        <g fill="#ff8aa2" opacity="0.9">
+          <path d="M188 94c0-5 5-8 8-4 3-4 8-1 8 4 0 5-8 10-8 10s-8-5-8-10z"/>
+        </g>
+      `;
+    case 'surprised':
+      return `
+        <g stroke="#f0a830" stroke-width="3.2" stroke-linecap="round">
+          <path d="M184 56l10-16"/>
+          <path d="M196 68l16-8"/>
+          <path d="M198 84l16 2"/>
+        </g>
+      `;
+    case 'thoughtful':
+      return `
+        <g fill="#fff8ea" stroke="#8d7258" stroke-width="1.8">
+          <circle cx="184" cy="96" r="4"/>
+          <circle cx="195" cy="83" r="6"/>
+          <ellipse cx="208" cy="64" rx="14" ry="10"/>
+        </g>
+        <g fill="#8d7258">
+          <circle cx="203" cy="64" r="1.8"/>
+          <circle cx="208" cy="64" r="1.8"/>
+          <circle cx="213" cy="64" r="1.8"/>
+        </g>
+      `;
+    case 'proud':
+      return `
+        <g fill="#ffe16b" stroke="#c78b18" stroke-width="1.3" stroke-linejoin="round">
+          <path d="M46 72l2.6 6.8 6.8 2.6-6.8 2.6-2.6 6.8-2.6-6.8-6.8-2.6 6.8-2.6z"/>
+          <path d="M190 76l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/>
+          <path d="M174 44l1.5 3.6 3.6 1.5-3.6 1.5-1.5 3.6-1.5-3.6-3.6-1.5 3.6-1.5z"/>
+        </g>
+      `;
+    case 'happy':
+    default:
+      return `
+        <g fill="#ffe68c" opacity="0.88">
+          <path d="M188 68l1.6 4.2 4.2 1.6-4.2 1.6-1.6 4.2-1.6-4.2-4.2-1.6 4.2-1.6z"/>
+        </g>
+      `;
+  }
+}
+
 function renderMouth(expr: Expression): string {
   switch (expr) {
     case 'surprised':
@@ -118,6 +169,7 @@ export function renderPortraitSvg(id: VillagerId, expression: Expression): strin
         <!-- Leaf hairpin -->
         <path d="M150 76c14-18 32-18 34-6-6 14-20 18-34 6z" fill="#8ad169" stroke="#3f7836" stroke-width="2"/>
         <path d="M150 76l26-4" stroke="#3f7836" stroke-width="1.6" stroke-linecap="round"/>
+        ${renderExpressionAccents(expression)}
       </svg>
     `;
   }
@@ -156,6 +208,7 @@ export function renderPortraitSvg(id: VillagerId, expression: Expression): strin
         <!-- Carpenter flat cap -->
         <path d="M56 84c4-32 34-46 66-46 34 0 58 18 60 44-24-8-88-8-126 2z" fill="#594635" stroke="#36281c" stroke-width="2.2"/>
         <path d="M54 84c28-10 92-12 132 0-12 10-38 14-66 12-26 0-50-4-66-12z" fill="#453629"/>
+        ${renderExpressionAccents(expression)}
       </svg>
     `;
   }
@@ -187,6 +240,7 @@ export function renderPortraitSvg(id: VillagerId, expression: Expression): strin
         <path d="M74 56l-6-16 14 10z" fill="#fff0c2"/>
         <path d="M162 62l12-34-30 22z" fill="#f0bf54" stroke="#8f6315" stroke-width="2" stroke-linejoin="round"/>
         <path d="M162 56l6-16-14 10z" fill="#fff0c2"/>
+        ${renderExpressionAccents(expression)}
       </svg>
     `;
   }
@@ -218,6 +272,7 @@ export function renderPortraitSvg(id: VillagerId, expression: Expression): strin
       <circle cx="136" cy="48" r="13" fill="#fff6e6"/>
       <circle cx="164" cy="72" r="8" fill="#fff6e6"/>
       <circle cx="108" cy="76" r="7" fill="#fff6e6"/>
+      ${renderExpressionAccents(expression)}
     </svg>
   `;
 }
