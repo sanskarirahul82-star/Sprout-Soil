@@ -1,5 +1,10 @@
 import * as THREE from 'three';
-import { createFlatToonMaterial, createToonMaterial, getProceduralTexture } from './toonMaterials';
+import {
+  createFlatToonMaterial,
+  createToonMaterial,
+  getBlobShadowMaterial,
+  getProceduralTexture,
+} from './toonMaterials';
 
 function createLanternHaloTexture(): THREE.CanvasTexture {
   const size = 64;
@@ -97,20 +102,13 @@ export class PlayerCharacter {
     const metalMat = trackMat(createFlatToonMaterial('#6d7278', { rimStrength: 0.28 }));
     const ironMat = trackMat(createFlatToonMaterial('#3b322c'));
 
-    // Soft ground contact shadow disc
+    // Soft dark radial blob-shadow plane (fast shadowless grounding)
     this.shadowDisc = new THREE.Mesh(
-      trackGeo(new THREE.CircleGeometry(0.44, 18)),
-      trackMat(
-        new THREE.MeshBasicMaterial({
-          color: 0x22301b,
-          transparent: true,
-          opacity: 0.26,
-          depthWrite: false,
-        })
-      )
+      trackGeo(new THREE.PlaneGeometry(1.18, 1.18)),
+      getBlobShadowMaterial()
     );
     this.shadowDisc.rotation.x = -Math.PI / 2;
-    this.shadowDisc.position.y = 0.025;
+    this.shadowDisc.position.y = 0.032;
     this.group.add(this.shadowDisc);
 
     // Body pivot at hip height
@@ -127,7 +125,7 @@ export class PlayerCharacter {
       pivot.position.set(xOffset, 0.44, 0);
       const leg = new THREE.Mesh(legGeo, denimMat);
       leg.position.y = -0.14;
-      leg.castShadow = true;
+      leg.castShadow = false;
       pivot.add(leg);
 
       const cuff = new THREE.Mesh(cuffGeo, denimDarkMat);
@@ -139,7 +137,7 @@ export class PlayerCharacter {
       boot.rotation.x = Math.PI / 2;
       boot.position.set(0, -0.355, 0.045);
       boot.scale.set(0.95, 1.0, 0.92);
-      boot.castShadow = true;
+      boot.castShadow = false;
       pivot.add(boot);
 
       const sole = new THREE.Mesh(soleGeo, bootSoleMat);
@@ -164,7 +162,7 @@ export class PlayerCharacter {
     ];
     const chest = new THREE.Mesh(trackGeo(new THREE.LatheGeometry(torsoPts, 14)), shirtMat);
     chest.scale.set(1.02, 1.0, 0.85);
-    chest.castShadow = true;
+    chest.castShadow = false;
     this.bodyPivot.add(chest);
 
     // Rounded overalls lower shorts/pelvis
@@ -178,7 +176,7 @@ export class PlayerCharacter {
     const pelvis = new THREE.Mesh(trackGeo(new THREE.LatheGeometry(pelvisPts, 14)), denimMat);
     pelvis.position.y = -0.02;
     pelvis.scale.set(1.03, 1.0, 0.88);
-    pelvis.castShadow = true;
+    pelvis.castShadow = false;
     this.bodyPivot.add(pelvis);
 
     // Curved overalls bib front + rounded pocket
@@ -231,7 +229,7 @@ export class PlayerCharacter {
     scarfRing.position.set(0, 0.445, 0.01);
     scarfRing.rotation.x = Math.PI / 2 + 0.08;
     scarfRing.scale.set(1.04, 0.92, 1.0);
-    scarfRing.castShadow = true;
+    scarfRing.castShadow = false;
     this.bodyPivot.add(scarfRing);
 
     const knotFront = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.09, 0.15, 7)), scarfMat);
@@ -263,14 +261,14 @@ export class PlayerCharacter {
       const sleeve = new THREE.Mesh(sleeveGeo, shirtMat);
       sleeve.position.set(side * 0.018, -0.045, 0);
       sleeve.rotation.z = side * 0.22;
-      sleeve.castShadow = true;
+      sleeve.castShadow = false;
       pivot.add(sleeve);
 
       const forearm = new THREE.Mesh(forearmGeo, skinMat);
       forearm.position.set(side * 0.034, -0.17, 0.018);
       forearm.rotation.z = side * 0.12;
       forearm.rotation.x = -0.14;
-      forearm.castShadow = true;
+      forearm.castShadow = false;
       pivot.add(forearm);
 
       const hand = new THREE.Mesh(handGeo, skinMat);
@@ -286,7 +284,7 @@ export class PlayerCharacter {
     this.backpackPivot.position.set(0, 0.27, -0.195);
     const packBody = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.145, 0.14, 6, 12)), leatherMat);
     packBody.scale.set(1.16, 1.0, 0.68);
-    packBody.castShadow = true;
+    packBody.castShadow = false;
     this.backpackPivot.add(packBody);
 
     const packFlap = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.165, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.6)), leatherLightMat);
@@ -303,7 +301,7 @@ export class PlayerCharacter {
     const bedroll = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.076, 0.24, 6, 10)), bedrollMat);
     bedroll.rotation.z = Math.PI / 2;
     bedroll.position.set(0, 0.22, -0.015);
-    bedroll.castShadow = true;
+    bedroll.castShadow = false;
     this.backpackPivot.add(bedroll);
 
     const lashGeo = trackGeo(new THREE.TorusGeometry(0.08, 0.013, 6, 12));
@@ -376,7 +374,7 @@ export class PlayerCharacter {
     const head = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.268, 16, 14)), skinMat);
     head.position.y = 0.235;
     head.scale.set(1.04, 0.96, 1.0);
-    head.castShadow = true;
+    head.castShadow = false;
     this.headPivot.add(head);
 
     const earGeo = trackGeo(new THREE.SphereGeometry(0.046, 8, 7));
@@ -434,7 +432,7 @@ export class PlayerCharacter {
     );
     hairBack.position.set(0, 0.26, -0.025);
     hairBack.rotation.x = -0.35;
-    hairBack.castShadow = true;
+    hairBack.castShadow = false;
     this.headPivot.add(hairBack);
 
     const tuftGeo = trackGeo(new THREE.CapsuleGeometry(0.038, 0.08, 4, 7));
@@ -473,8 +471,8 @@ export class PlayerCharacter {
     ];
     const hatMesh = new THREE.Mesh(trackGeo(new THREE.LatheGeometry(hatPts, 24)), strawMat);
     hatMesh.scale.set(1.06, 1.0, 1.02);
-    hatMesh.castShadow = true;
-    hatMesh.receiveShadow = true;
+    hatMesh.castShadow = false;
+    hatMesh.receiveShadow = false;
     this.hatPivot.add(hatMesh);
 
     const ribbonMain = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.278, 0.296, 0.068, 22)), ribbonMat);

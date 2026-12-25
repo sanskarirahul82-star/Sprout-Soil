@@ -121,6 +121,7 @@ export interface GameSettings {
   sfxEnabled: boolean;
   hapticsEnabled: boolean;
   highQuality: boolean;
+  showFps: boolean;
   timeSpeed: 'cozy' | 'relaxed' | 'brisk';
 }
 

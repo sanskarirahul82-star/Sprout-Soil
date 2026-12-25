@@ -1006,13 +1006,61 @@ export function createFlatToonMaterial(
   return createToonMaterial({ ...extra, color });
 }
 
-/** Disposes all cached procedural textures and the shared gradient map. */
+let cachedBlobShadowTex: THREE.CanvasTexture | null = null;
+let cachedBlobShadowMat: THREE.MeshBasicMaterial | null = null;
+
+/** Shared soft dark radial blob-shadow CanvasTexture for shadow-map-free mobile rendering. */
+export function getBlobShadowTexture(): THREE.CanvasTexture {
+  if (cachedBlobShadowTex) return cachedBlobShadowTex;
+  const size = 64;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const half = size * 0.5;
+  const grad = ctx.createRadialGradient(half, half, 0, half, half, half);
+  grad.addColorStop(0.0, 'rgba(24, 34, 18, 0.52)');
+  grad.addColorStop(0.45, 'rgba(24, 34, 18, 0.30)');
+  grad.addColorStop(0.78, 'rgba(24, 34, 18, 0.08)');
+  grad.addColorStop(1.0, 'rgba(24, 34, 18, 0.0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  cachedBlobShadowTex = tex;
+  return tex;
+}
+
+/** Shared unlit soft blob-shadow plane material (zero real-time shadow-map cost). */
+export function getBlobShadowMaterial(): THREE.MeshBasicMaterial {
+  if (cachedBlobShadowMat) return cachedBlobShadowMat;
+  cachedBlobShadowMat = new THREE.MeshBasicMaterial({
+    map: getBlobShadowTexture(),
+    transparent: true,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
+  return cachedBlobShadowMat;
+}
+
+/** Disposes all cached procedural textures, shared blob shadow, and the shared gradient map. */
 export function disposeToonCaches(): void {
   for (const tex of textureCache.values()) {
     tex.dispose();
   }
   textureCache.clear();
   canvasCache.clear();
+  if (cachedBlobShadowMat) {
+    cachedBlobShadowMat.dispose();
+    cachedBlobShadowMat = null;
+  }
+  if (cachedBlobShadowTex) {
+    cachedBlobShadowTex.dispose();
+    cachedBlobShadowTex = null;
+  }
   if (cachedGradientMap) {
     cachedGradientMap.dispose();
     cachedGradientMap = null;

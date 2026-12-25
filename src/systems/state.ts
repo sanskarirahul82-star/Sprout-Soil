@@ -121,6 +121,7 @@ export function createInitialState(): GameState {
       sfxEnabled: true,
       hapticsEnabled: true,
       highQuality: true,
+      showFps: false,
       timeSpeed: 'cozy',
     },
     player: { x: 0, z: 5.8, yaw: Math.PI },

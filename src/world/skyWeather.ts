@@ -40,7 +40,7 @@ const PALETTES: Record<TimePhase, Palette> = {
     zenith: new THREE.Color('#4d9be6'),
     horizon: new THREE.Color('#fff4db'),
     fog: new THREE.Color('#dfeee4'),
-    fogDensity: 0.0052,
+    fogDensity: 0.0040,
     sunColor: new THREE.Color('#fff5d6'),
     sunIntensity: 2.35,
     sunGlowColor: new THREE.Color('#ffeab0'),
@@ -58,7 +58,7 @@ const PALETTES: Record<TimePhase, Palette> = {
     zenith: new THREE.Color('#447fc4'),
     horizon: new THREE.Color('#ffd498'),
     fog: new THREE.Color('#f0d8b2'),
-    fogDensity: 0.0058,
+    fogDensity: 0.0044,
     sunColor: new THREE.Color('#ffca78'),
     sunIntensity: 2.55,
     sunGlowColor: new THREE.Color('#ffbf69'),
@@ -76,7 +76,7 @@ const PALETTES: Record<TimePhase, Palette> = {
     zenith: new THREE.Color('#423d7a'),
     horizon: new THREE.Color('#ff926e'),
     fog: new THREE.Color('#d49587'),
-    fogDensity: 0.0068,
+    fogDensity: 0.0054,
     sunColor: new THREE.Color('#ff8c66'),
     sunIntensity: 1.7,
     sunGlowColor: new THREE.Color('#ff7f59'),
@@ -94,7 +94,7 @@ const PALETTES: Record<TimePhase, Palette> = {
     zenith: new THREE.Color('#10193b'),
     horizon: new THREE.Color('#293c73'),
     fog: new THREE.Color('#1f2f59'),
-    fogDensity: 0.0064,
+    fogDensity: 0.0052,
     sunColor: new THREE.Color('#a8c4ff'),
     sunIntensity: 0.82,
     sunGlowColor: new THREE.Color('#7ca3f5'),
@@ -168,6 +168,16 @@ interface Butterfly {
   prevZ: number;
 }
 
+interface DriftingPetal {
+  mesh: THREE.Mesh;
+  ox: number;
+  oy: number;
+  oz: number;
+  speedX: number;
+  speedY: number;
+  phase: number;
+}
+
 interface BirdFlock {
   centerX: number;
   centerZ: number;
@@ -194,13 +204,13 @@ interface CloudInfo {
   baseZ: number;
 }
 
-const SHADOW_FRUSTUM_HALF = 22;
-const SKY_RADIUS = 240;
+const SKY_RADIUS = 320;
 const RAIN_SPAN_XZ = 32;
 const RAIN_HEIGHT = 18;
 const MOTE_SPAN_XZ = 28;
 const FLY_SPAN_XZ = 30;
-const CLOUD_WRAP_X = 128;
+const PETAL_SPAN_XZ = 34;
+const CLOUD_WRAP_X = 175;
 
 export class SkyWeatherSystem {
   public readonly group = new THREE.Group();
@@ -224,6 +234,7 @@ export class SkyWeatherSystem {
   private readonly motesBase: Float32Array;
   private readonly fireflies: THREE.Points;
   private readonly fireflyBase: Float32Array;
+  private readonly petals: DriftingPetal[] = [];
   private readonly butterflies: Butterfly[] = [];
   private readonly birdFlocks: BirdFlock[] = [];
   private readonly sunDisc: THREE.Mesh;
@@ -234,12 +245,7 @@ export class SkyWeatherSystem {
   private readonly haloTex: THREE.CanvasTexture;
   private readonly focusPos = new THREE.Vector3(PLAYER_SPAWN.x, 0, PLAYER_SPAWN.z);
   private readonly sunDir = new THREE.Vector3(0.45, 0.72, 0.52).normalize();
-  private readonly shadowRight = new THREE.Vector3();
-  private readonly shadowUp = new THREE.Vector3();
-  private readonly worldUp = new THREE.Vector3(0, 1, 0);
-  private readonly snappedTarget = new THREE.Vector3();
   private readonly tmpVec = new THREE.Vector3();
-  private shadowMapSize: number;
 
   private readonly geometries: THREE.BufferGeometry[] = [];
   private readonly materials: THREE.Material[] = [];
@@ -248,7 +254,7 @@ export class SkyWeatherSystem {
     zenith: new THREE.Color(),
     horizon: new THREE.Color(),
     fog: new THREE.Color(),
-    fogDensity: 0.0052,
+    fogDensity: 0.0040,
     sunColor: new THREE.Color(),
     sunIntensity: 2.35,
     sunGlowColor: new THREE.Color(),
@@ -267,9 +273,8 @@ export class SkyWeatherSystem {
   private readonly winterFogTint = new THREE.Color('#dae7f5');
   private readonly fogRef: THREE.FogExp2;
 
-  constructor(scene: THREE.Scene, shadowMapSize = 1024) {
+  constructor(scene: THREE.Scene) {
     this.group.name = 'sky_weather';
-    this.shadowMapSize = Math.min(1024, shadowMapSize);
 
     const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
       this.geometries.push(g);
@@ -281,13 +286,13 @@ export class SkyWeatherSystem {
     };
 
     // Light, open pastoral FogExp2 so distant landmarks stay bright and readable
-    this.fogRef = new THREE.FogExp2('#dfeee4', 0.0052);
+    this.fogRef = new THREE.FogExp2('#dfeee4', 0.0040);
     scene.fog = this.fogRef;
 
     this.dotTex = makeSoftDotTexture('rgba(255,255,255,1)', 'rgba(255,255,255,0.62)');
     this.haloTex = makeSoftDotTexture('rgba(255,252,235,0.85)', 'rgba(255,220,165,0.28)');
 
-    // Expanded atmospheric Sky Dome (radius 240m, fits camera.far = 340)
+    // Expanded atmospheric Sky Dome (radius 320m, fits camera.far = 480)
     this.skyMat = trackMat(
       new THREE.ShaderMaterial({
         side: THREE.BackSide,
@@ -335,7 +340,7 @@ export class SkyWeatherSystem {
 
     // Sun & Moon discs with soft glowing halos
     this.sunDisc = new THREE.Mesh(
-      trackGeo(new THREE.SphereGeometry(6.8, 14, 10)),
+      trackGeo(new THREE.SphereGeometry(8.2, 14, 10)),
       trackMat(new THREE.MeshBasicMaterial({ color: 0xfff0b8, fog: false }))
     );
     this.sunHalo = new THREE.Sprite(
@@ -351,12 +356,12 @@ export class SkyWeatherSystem {
         })
       )
     );
-    this.sunHalo.scale.setScalar(42);
+    this.sunHalo.scale.setScalar(50);
     this.sunDisc.add(this.sunHalo);
     this.group.add(this.sunDisc);
 
     this.moonDisc = new THREE.Mesh(
-      trackGeo(new THREE.SphereGeometry(4.8, 14, 10)),
+      trackGeo(new THREE.SphereGeometry(5.8, 14, 10)),
       trackMat(new THREE.MeshBasicMaterial({ color: 0xebf1ff, fog: false }))
     );
     this.moonHalo = new THREE.Sprite(
@@ -372,7 +377,7 @@ export class SkyWeatherSystem {
         })
       )
     );
-    this.moonHalo.scale.setScalar(28);
+    this.moonHalo.scale.setScalar(34);
     this.moonDisc.add(this.moonHalo);
     this.group.add(this.moonDisc);
 
@@ -380,19 +385,10 @@ export class SkyWeatherSystem {
     this.hemiLight = new THREE.HemisphereLight('#bce4ff', '#7c9c59', 1.16);
     this.group.add(this.hemiLight);
 
-    // Primary shadow-casting directional sun light tracking Rowan with texel snapping (1024 max)
+    // Primary directional sun light (shadowless — blob shadows provide crisp 60 FPS grounding on mobile)
     this.sunLight = new THREE.DirectionalLight('#fff5d6', 2.35);
     this.sunLight.position.set(16, 28, 18);
-    this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.set(this.shadowMapSize, this.shadowMapSize);
-    this.sunLight.shadow.camera.near = 2;
-    this.sunLight.shadow.camera.far = 90;
-    this.sunLight.shadow.camera.left = -SHADOW_FRUSTUM_HALF;
-    this.sunLight.shadow.camera.right = SHADOW_FRUSTUM_HALF;
-    this.sunLight.shadow.camera.top = SHADOW_FRUSTUM_HALF;
-    this.sunLight.shadow.camera.bottom = -SHADOW_FRUSTUM_HALF;
-    this.sunLight.shadow.bias = -0.0005;
-    this.sunLight.shadow.normalBias = 0.04;
+    this.sunLight.castShadow = false;
     this.group.add(this.sunLight);
     this.group.add(this.sunLight.target);
 
@@ -402,13 +398,13 @@ export class SkyWeatherSystem {
     this.rimLight.castShadow = false;
     this.group.add(this.rimLight);
 
-    // Starfield comfortably inside the 240m sky dome
+    // Starfield comfortably inside the 320m sky dome
     const starCount = 260;
     const starPos = new Float32Array(starCount * 3);
     for (let i = 0; i < starCount; i++) {
       const theta = ((i * 2.3999632) % (Math.PI * 2)) + Math.random() * 0.25;
       const phi = Math.acos(0.14 + Math.random() * 0.86);
-      const r = 205;
+      const r = 275;
       starPos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
       starPos[i * 3 + 1] = r * Math.cos(phi);
       starPos[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
@@ -421,7 +417,7 @@ export class SkyWeatherSystem {
         new THREE.PointsMaterial({
           color: 0xfffbe6,
           map: this.dotTex,
-          size: 2.2,
+          size: 2.5,
           transparent: true,
           opacity: 0,
           depthWrite: false,
@@ -440,26 +436,26 @@ export class SkyWeatherSystem {
       })
     );
     const puffGeo = trackGeo(new THREE.SphereGeometry(1, 9, 7));
-    for (let i = 0; i < 16; i++) {
+    for (let i = 0; i < 20; i++) {
       const cg = new THREE.Group();
       const puffs = 3 + (i % 3);
       for (let p = 0; p < puffs; p++) {
         const puff = new THREE.Mesh(puffGeo, this.cloudMat);
-        const s = 2.4 + ((i * 13 + p * 7) % 10) * 0.2;
+        const s = 2.8 + ((i * 13 + p * 7) % 10) * 0.24;
         puff.position.set(
-          (p - (puffs - 1) * 0.5) * 3.4,
-          Math.sin(p * 1.3) * 0.65 + (p === Math.floor(puffs / 2) ? 0.65 : 0),
-          ((p % 2 === 0 ? 1 : -1) * 0.8)
+          (p - (puffs - 1) * 0.5) * 3.8,
+          Math.sin(p * 1.3) * 0.72 + (p === Math.floor(puffs / 2) ? 0.75 : 0),
+          ((p % 2 === 0 ? 1 : -1) * 0.9)
         );
-        puff.scale.set(s * 1.55, s * 0.72, s * 1.08);
+        puff.scale.set(s * 1.65, s * 0.72, s * 1.12);
         cg.add(puff);
       }
-      const baseY = 30 + (i % 4) * 5.2 + (i % 3) * 1.2;
-      const baseZ = -102 + (i / 16) * 165 + ((i * 17) % 14) - 7;
-      cg.position.set(-CLOUD_WRAP_X + (i / 16) * CLOUD_WRAP_X * 2, baseY, baseZ);
+      const baseY = 30 + (i % 4) * 5.8 + (i % 3) * 1.4;
+      const baseZ = -148 + (i / 20) * 208 + ((i * 17) % 18) - 9;
+      cg.position.set(-CLOUD_WRAP_X + (i / 20) * CLOUD_WRAP_X * 2, baseY, baseZ);
       this.clouds.push({
         group: cg,
-        speed: 0.65 + (i % 5) * 0.16,
+        speed: 0.85 + (i % 5) * 0.22,
         baseY,
         baseZ,
       });
@@ -599,19 +595,23 @@ export class SkyWeatherSystem {
       [3.6, 1.45, -1.8],
       [-6.8, 1.35, 4.4],
       [6.4, 1.5, 6.8],
-      // Meadow brook bridge & east road wildflowers
-      [bridgeMidX - 1.4, 1.45, bridgeMidZ - 2.6],
-      [bridgeMidX + 2.2, 1.35, bridgeMidZ + 2.8],
-      [15.8, 1.4, 6.2],
-      [31.0, 1.45, 5.8],
-      // West workshop trail wildflowers
-      [-15.5, 1.4, 6.4],
-      [-26.0, 1.35, -1.5],
-      // North road wildflowers
-      [11.2, 1.55, -20.5],
-      [6.2, 1.5, -34.0],
+      // Winding east road wildflowers & meadow brook bridge
+      [18.5, 1.45, 8.8],
+      [30.0, 1.4, 11.4],
+      [bridgeMidX - 1.8, 1.5, bridgeMidZ - 2.8],
+      [bridgeMidX + 2.4, 1.38, bridgeMidZ + 2.8],
+      [62.5, 1.45, -1.2],
+      [75.5, 1.45, -2.4],
+      // Winding west workshop trail wildflowers
+      [-22.0, 1.4, 10.6],
+      [-40.5, 1.4, 6.0],
+      [-61.0, 1.4, -2.2],
+      // Winding north Heart-Tree trail wildflowers
+      [19.5, 1.5, -12.0],
+      [14.0, 1.55, -52.0],
+      [6.5, 1.5, -82.0],
       // Market Square
-      [MARKET_PLAZA_CENTER.x - 2.4, 1.55, MARKET_PLAZA_CENTER.z + 3.2],
+      [MARKET_PLAZA_CENTER.x - 2.6, 1.55, MARKET_PLAZA_CENTER.z + 3.2],
       [MARKET_PLAZA_CENTER.x + 2.8, 1.45, MARKET_PLAZA_CENTER.z + 1.8],
       // Workshop
       [WORKSHOP_INTERACT_POS.x + 3.0, 1.5, WORKSHOP_INTERACT_POS.z + 2.4],
@@ -637,13 +637,45 @@ export class SkyWeatherSystem {
         centerX: bx,
         centerY: by,
         centerZ: bz,
-        radius: 1.5 + (i % 3) * 0.72,
-        speed: 0.45 + (i % 4) * 0.11,
+        radius: 1.6 + (i % 3) * 0.78,
+        speed: 0.48 + (i % 4) * 0.12,
         phase: i * 1.17,
         prevX: bx,
         prevZ: bz,
       });
       this.group.add(bg);
+    }
+
+    // Floating pastel blossom petals drifting gently along the roads near Rowan
+    const petalGeo = trackGeo(new THREE.PlaneGeometry(0.16, 0.11));
+    const petalColors = [0xffc4da, 0xffe4ed, 0xfff5d4, 0xffd0e1];
+    const petalMats = petalColors.map((col) =>
+      trackMat(
+        new THREE.MeshBasicMaterial({
+          color: col,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.88,
+          depthWrite: false,
+        })
+      )
+    );
+    for (let i = 0; i < 36; i++) {
+      const m = new THREE.Mesh(petalGeo, petalMats[i % petalMats.length]);
+      const ox = (Math.random() - 0.5) * PETAL_SPAN_XZ;
+      const oy = 0.6 + Math.random() * 5.2;
+      const oz = (Math.random() - 0.5) * PETAL_SPAN_XZ;
+      m.position.set(ox, oy, oz);
+      this.group.add(m);
+      this.petals.push({
+        mesh: m,
+        ox,
+        oy,
+        oz,
+        speedX: 0.85 + Math.random() * 0.65,
+        speedY: 0.28 + Math.random() * 0.24,
+        phase: Math.random() * Math.PI * 2,
+      });
     }
 
     this.applyShadowTracking();
@@ -659,23 +691,23 @@ export class SkyWeatherSystem {
       'position',
       new THREE.Float32BufferAttribute(
         [
-          0, 0, 0.16,
-          0.42, 0.04, -0.05,
-          0, 0, -0.18,
+          0, 0, 0.18,
+          0.48, 0.05, -0.05,
+          0, 0, -0.2,
         ],
         3
       )
     );
     wingGeo.computeVertexNormals();
 
-    const bodyGeo = trackGeo(new THREE.ConeGeometry(0.055, 0.36, 4));
+    const bodyGeo = trackGeo(new THREE.ConeGeometry(0.062, 0.4, 4));
     bodyGeo.rotateX(Math.PI / 2);
 
     const birdMatLight = trackMat(
       new THREE.MeshBasicMaterial({ color: '#fdfaf2', side: THREE.DoubleSide })
     );
     const birdMatSlate = trackMat(
-      new THREE.MeshBasicMaterial({ color: '#4c5c6e', side: THREE.DoubleSide })
+      new THREE.MeshBasicMaterial({ color: '#455466', side: THREE.DoubleSide })
     );
 
     const flockSpecs: Array<{
@@ -689,9 +721,16 @@ export class SkyWeatherSystem {
       count: number;
       dark: boolean;
     }> = [
-      { cx: 6, cz: -14, alt: 19, rx: 32, rz: 24, speed: 0.11, phase: 0.4, count: 5, dark: true },
-      { cx: 28, cz: -4, alt: 23, rx: 28, rz: 22, speed: -0.095, phase: 2.1, count: 4, dark: false },
-      { cx: -24, cz: -20, alt: 21, rx: 30, rz: 26, speed: 0.088, phase: 4.3, count: 5, dark: true },
+      // Soaring across Homestead & meadows
+      { cx: 8, cz: -14, alt: 17, rx: 32, rz: 24, speed: 0.11, phase: 0.4, count: 5, dark: true },
+      // Crossing the East Market Road & brook bridge
+      { cx: 48, cz: -4, alt: 20, rx: 34, rz: 24, speed: -0.095, phase: 2.1, count: 5, dark: false },
+      // Over Oakhaven Market Square
+      { cx: 92, cz: -2, alt: 21, rx: 28, rz: 22, speed: 0.105, phase: 3.4, count: 4, dark: true },
+      // Over Barnaby's Workshop & Timberline trail
+      { cx: -60, cz: -14, alt: 22, rx: 34, rz: 26, speed: 0.09, phase: 4.3, count: 5, dark: true },
+      // Gliding above the Ancient Heart-Tree sanctuary
+      { cx: 0, cz: -96, alt: 23, rx: 32, rz: 26, speed: -0.092, phase: 1.2, count: 4, dark: false },
     ];
 
     for (const spec of flockSpecs) {
@@ -713,7 +752,7 @@ export class SkyWeatherSystem {
         lw.scale.x = -1;
         const rw = new THREE.Mesh(wingGeo, mat);
         bg.add(body, lw, rw);
-        const sc = 0.85 + (i % 3) * 0.16;
+        const sc = 0.95 + (i % 3) * 0.18;
         bg.scale.setScalar(sc);
         this.group.add(bg);
 
@@ -724,9 +763,9 @@ export class SkyWeatherSystem {
           group: bg,
           leftWing: lw,
           rightWing: rw,
-          ox: side * rank * 1.45,
+          ox: side * rank * 1.6,
           oy: (i % 3 - 1) * 0.35,
-          oz: -rank * 1.2,
+          oz: -rank * 1.35,
           flapOffset: i * 0.9,
         });
       }
@@ -734,7 +773,7 @@ export class SkyWeatherSystem {
     }
   }
 
-  /** Updates the focus point (Rowan's position) so shadows, sky, and weather follow smoothly. */
+  /** Updates the focus point (Rowan's position) so lighting, sky, and weather follow smoothly. */
   public setFocusPosition(pos: THREE.Vector3): void {
     this.focusPos.set(pos.x, 0, pos.z);
     this.skyDome.position.set(pos.x, 0, pos.z);
@@ -746,48 +785,17 @@ export class SkyWeatherSystem {
     return this.nightGlow;
   }
 
-  /** Adjusts shadow map resolution and minor visual density for lower-power devices. */
+  /** Adjusts minor halo/cloud density for lower-power devices (shadows stay disabled everywhere). */
   public setQuality(high: boolean): void {
-    const targetSize = high ? 1024 : 512;
-    if (this.shadowMapSize !== targetSize) {
-      this.shadowMapSize = targetSize;
-      this.sunLight.shadow.mapSize.set(targetSize, targetSize);
-      if (this.sunLight.shadow.map) {
-        this.sunLight.shadow.map.dispose();
-        this.sunLight.shadow.map = null;
-      }
-      this.sunLight.shadow.needsUpdate = true;
-    }
     this.sunHalo.visible = high;
     this.moonHalo.visible = high;
     this.cloudMat.opacity = high ? 0.92 : 0.86;
   }
 
-  /** Keeps directional sun shadow frustum locked onto Rowan snapped to shadow-texel increments. */
+  /** Keeps directional sun and rim light aligned around Rowan without shadow-map overhead. */
   private applyShadowTracking(): void {
-    const dist = 38;
-    const texelWorldSize = (SHADOW_FRUSTUM_HALF * 2) / Math.max(1, this.shadowMapSize);
-
-    this.shadowRight.crossVectors(this.worldUp, this.sunDir);
-    if (this.shadowRight.lengthSq() < 1e-4) {
-      this.shadowRight.set(1, 0, 0);
-    } else {
-      this.shadowRight.normalize();
-    }
-    this.shadowUp.crossVectors(this.sunDir, this.shadowRight).normalize();
-
-    const u = Math.round(this.focusPos.dot(this.shadowRight) / texelWorldSize) * texelWorldSize;
-    const v = Math.round(this.focusPos.dot(this.shadowUp) / texelWorldSize) * texelWorldSize;
-    const w = this.focusPos.dot(this.sunDir);
-
-    this.snappedTarget
-      .set(0, 0, 0)
-      .addScaledVector(this.shadowRight, u)
-      .addScaledVector(this.shadowUp, v)
-      .addScaledVector(this.sunDir, w);
-
-    this.sunLight.target.position.copy(this.snappedTarget);
-    this.sunLight.position.copy(this.snappedTarget).addScaledVector(this.sunDir, dist);
+    this.sunLight.target.position.copy(this.focusPos);
+    this.sunLight.position.copy(this.focusPos).addScaledVector(this.sunDir, 38);
     this.sunLight.target.updateMatrixWorld();
 
     this.tmpVec
@@ -824,7 +832,7 @@ export class SkyWeatherSystem {
       this.blended.sunIntensity *= 0.58;
       this.blended.rimIntensity *= 0.65;
       this.blended.sunGlowStrength *= 0.22;
-      this.blended.fogDensity = 0.0115;
+      this.blended.fogDensity = 0.0095;
     } else if (season === 'winter') {
       this.blended.horizon.lerp(this.winterHorizonTint, 0.24);
       this.blended.fog.lerp(this.winterFogTint, 0.24);
@@ -855,7 +863,7 @@ export class SkyWeatherSystem {
     this.tmpVec.set(sunX, sunY, sunZ).normalize();
     this.skyMat.uniforms.uSunDir.value.copy(this.tmpVec);
 
-    this.sunDisc.position.copy(this.focusPos).addScaledVector(this.tmpVec, 185);
+    this.sunDisc.position.copy(this.focusPos).addScaledVector(this.tmpVec, 240);
     this.sunDisc.visible = this.blended.nightGlow < 0.86 && !isRain;
     (this.sunHalo.material as THREE.SpriteMaterial).color.copy(this.blended.sunGlowColor);
     (this.sunHalo.material as THREE.SpriteMaterial).opacity = this.blended.sunGlowStrength * 0.9;
@@ -863,7 +871,7 @@ export class SkyWeatherSystem {
     const moonVec = this.tmpVec
       .set(-sunX * 0.85, Math.max(0.32, 0.72 - Math.abs(sunX) * 0.18), -0.78)
       .normalize();
-    this.moonDisc.position.copy(this.focusPos).addScaledVector(moonVec, 182);
+    this.moonDisc.position.copy(this.focusPos).addScaledVector(moonVec, 236);
     this.moonDisc.visible = this.blended.nightGlow > 0.32;
 
     if (this.blended.nightGlow < 0.78) {
@@ -1000,6 +1008,26 @@ export class SkyWeatherSystem {
       const flap = Math.sin(elapsed * 17 + bf.phase) * 0.78;
       bf.leftWing.rotation.z = -flap;
       bf.rightWing.rotation.z = flap;
+    }
+
+    // Floating pastel blossom petals drifting gently along whichever road Rowan walks
+    const showPetals = !isRain && this.blended.nightGlow < 0.72;
+    for (let i = 0; i < this.petals.length; i++) {
+      const pt = this.petals[i];
+      pt.mesh.visible = showPetals;
+      if (!showPetals) continue;
+      pt.ox += pt.speedX * dt;
+      pt.oz += Math.sin(elapsed * 0.7 + pt.phase) * 0.25 * dt;
+      pt.oy -= pt.speedY * dt;
+      if (pt.oy < 0.25) pt.oy = 5.2 + (i % 5) * 0.3;
+      const wx = wrapCentered(pt.ox, this.focusPos.x, PETAL_SPAN_XZ);
+      const wz = wrapCentered(pt.oz, this.focusPos.z, PETAL_SPAN_XZ);
+      pt.mesh.position.set(wx, pt.oy, wz);
+      pt.mesh.rotation.set(
+        elapsed * 1.4 + pt.phase,
+        elapsed * 1.1 + pt.phase,
+        Math.sin(elapsed * 2.2 + pt.phase) * 0.7
+      );
     }
   }
 

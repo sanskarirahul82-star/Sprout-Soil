@@ -1,6 +1,11 @@
 import * as THREE from 'three';
 import type { VillagerId } from '../systems/types';
-import { createFlatToonMaterial, createToonMaterial, getProceduralTexture } from './toonMaterials';
+import {
+  createFlatToonMaterial,
+  createToonMaterial,
+  getBlobShadowMaterial,
+  getProceduralTexture,
+} from './toonMaterials';
 import {
   TOWNSFOLK_ROUTES,
   VILLAGER_SPOTS,
@@ -177,7 +182,7 @@ export class VillagerFigures {
     const legGeo = trackGeo(new THREE.CapsuleGeometry(0.062, 0.14, 4, 8));
     const bootGeo = trackGeo(new THREE.CapsuleGeometry(0.062, 0.08, 4, 8));
     const scarfGeo = trackGeo(new THREE.TorusGeometry(0.195, 0.05, 7, 14));
-    const shadowGeo = trackGeo(new THREE.CircleGeometry(0.42, 14));
+    const shadowGeo = trackGeo(new THREE.PlaneGeometry(1.12, 1.12));
     const eyeGeo = trackGeo(new THREE.SphereGeometry(0.034, 7, 6));
     const glintGeo = trackGeo(new THREE.SphereGeometry(0.012, 6, 5));
     const cheekGeo = trackGeo(new THREE.CircleGeometry(0.042, 8));
@@ -188,14 +193,7 @@ export class VillagerFigures {
     const smileMat = trackMat(new THREE.MeshBasicMaterial({ color: '#6e4032' }));
     const cheekMat = trackMat(createFlatToonMaterial('#f29c9e', { transparent: true, opacity: 0.65 }));
     const bootMat = trackMat(createFlatToonMaterial('#5c3d26'));
-    const shadowMat = trackMat(
-      new THREE.MeshBasicMaterial({
-        color: 0x24331d,
-        transparent: true,
-        opacity: 0.25,
-        depthWrite: false,
-      })
-    );
+    const shadowMat = getBlobShadowMaterial();
     const timberTex = getProceduralTexture('timber', 1, 1);
 
     const ids: VillagerId[] = ['mei', 'barnaby', 'sora', 'kiki'];
@@ -218,7 +216,7 @@ export class VillagerFigures {
 
       const shadow = new THREE.Mesh(shadowGeo, shadowMat);
       shadow.rotation.x = -Math.PI / 2;
-      shadow.position.y = 0.025;
+      shadow.position.y = 0.032;
       g.add(shadow);
 
       const outfitMat = trackMat(createFlatToonMaterial(s.outfit, { rimStrength: 0.3, rimColor: s.rim }));
@@ -229,8 +227,8 @@ export class VillagerFigures {
       // Smooth LatheGeometry silhouette tailored per character
       const torso = new THREE.Mesh(id === 'barnaby' ? coatGeo : dressGeo, outfitMat);
       torso.scale.set(id === 'barnaby' ? 1.12 : 1.0, 1.0, id === 'barnaby' ? 0.96 : 0.94);
-      torso.castShadow = true;
-      torso.receiveShadow = true;
+      torso.castShadow = false;
+      torso.receiveShadow = false;
       body.add(torso);
 
       // Rounded boots
@@ -249,7 +247,7 @@ export class VillagerFigures {
         const arm = new THREE.Mesh(armGeo, outfitMat);
         arm.position.set(side * 0.02, -0.1, 0.01);
         arm.rotation.z = side * 0.2;
-        arm.castShadow = true;
+        arm.castShadow = false;
         const hand = new THREE.Mesh(handGeo, skinMat);
         hand.position.set(side * 0.04, -0.22, 0.025);
         pivot.add(arm, hand);
@@ -266,13 +264,13 @@ export class VillagerFigures {
 
       // Expressive chibi head
       const head = new THREE.Mesh(headGeo, skinMat);
-      head.castShadow = true;
+      head.castShadow = false;
       headGroup.add(head);
 
       const hair = new THREE.Mesh(hairDomeGeo, hairMat);
       hair.position.set(0, 0.025, -0.02);
       hair.rotation.x = -0.22;
-      hair.castShadow = true;
+      hair.castShadow = false;
       headGroup.add(hair);
 
       // Role-specific sculpted accessories
@@ -316,7 +314,7 @@ export class VillagerFigures {
         const cap = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.305, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.56)), capMat);
         cap.position.y = 0.14;
         cap.scale.set(1.06, 0.85, 1.08);
-        cap.castShadow = true;
+        cap.castShadow = false;
         const brim = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.24, 0.26, 0.032, 12, 1, false, -Math.PI * 0.42, Math.PI * 0.84)), capMat);
         brim.position.set(0, 0.16, 0.17);
         headGroup.add(cap, brim);
@@ -365,7 +363,7 @@ export class VillagerFigures {
           trackMat(createFlatToonMaterial('#d94d5b', { rimStrength: 0.3, rimColor: '#ffd4c7' }))
         );
         beret.position.set(0, 0.2, 0);
-        beret.castShadow = true;
+        beret.castShadow = false;
         headGroup.add(beret);
 
         const spotMat = trackMat(createFlatToonMaterial('#fff4df'));
@@ -456,7 +454,7 @@ export class VillagerFigures {
 
       const shadow = new THREE.Mesh(shadowGeo, shadowMat);
       shadow.rotation.x = -Math.PI / 2;
-      shadow.position.y = 0.025;
+      shadow.position.y = 0.032;
       g.add(shadow);
 
       const coatMat = trackMat(createFlatToonMaterial(route.coat, { rimStrength: 0.22 }));
@@ -466,7 +464,7 @@ export class VillagerFigures {
 
       const torso = new THREE.Mesh(route.hat === 'bonnet' || route.hat === 'kerchief' ? dressGeo : coatGeo, coatMat);
       torso.scale.setScalar(0.94);
-      torso.castShadow = true;
+      torso.castShadow = false;
       body.add(torso);
 
       const scarf = new THREE.Mesh(scarfGeo, accentMat);
@@ -508,7 +506,7 @@ export class VillagerFigures {
 
       const head = new THREE.Mesh(headGeo, skinMat);
       head.scale.setScalar(0.94);
-      head.castShadow = true;
+      head.castShadow = false;
       const hair = new THREE.Mesh(hairDomeGeo, hairMat);
       hair.position.set(0, 0.02, -0.02);
       hair.scale.setScalar(0.94);
@@ -559,7 +557,7 @@ export class VillagerFigures {
         posX: start.x,
         posZ: start.z,
         yaw: initYaw,
-        pauseTimer: idx * 0.8,
+        pauseTimer: 0,
         stridePhase: idx * 1.1,
         phase: idx * 1.7,
       });

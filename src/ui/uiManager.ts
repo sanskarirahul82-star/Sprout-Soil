@@ -43,7 +43,7 @@ export interface UiActions {
   claimLetter: (letterId: string) => void;
   startNewSeason: () => void;
   buyCosmetic: (key: keyof GameState['cosmetics']) => void;
-  toggleSetting: (key: 'musicEnabled' | 'sfxEnabled' | 'hapticsEnabled' | 'highQuality') => void;
+  toggleSetting: (key: 'musicEnabled' | 'sfxEnabled' | 'hapticsEnabled' | 'highQuality' | 'showFps') => void;
   cycleTimeSpeed: () => void;
   skipTimePhase: () => void;
   toggleRain: () => void;
@@ -60,6 +60,7 @@ export interface UiActions {
   /** Normalized thumbstick vector: x right (-1..1), y forward/up (-1..1) */
   onMoveInput: (x: number, y: number) => void;
   onInteract: () => void;
+  onCompleteMiniGame: (result: MiniGameResult) => void;
   onToggleCompost: () => void;
   onCycleSeed: () => void;
   onOpenJournal: () => void;
@@ -107,6 +108,10 @@ export class UiManager {
   private lastRevealedLength = 0;
   private speakingTimer: number | null = null;
 
+  // Explicit lock state so a bed mini-game or harvest cannot be triggered twice
+  private activeMiniGame: { kind: MiniGameKind; bedId: number } | null = null;
+  private isHarvesting = false;
+
   // Render diff signatures to prevent dropping clicks / resetting animations
   private lastOta: OtaSnapshot | null = null;
   private lastState: GameState | null = null;
@@ -116,6 +121,9 @@ export class UiManager {
   private lastHudSig = '';
   private lastInteractSig = '';
   private lastSheetSig = '';
+  private lastOtaSig = '';
+  private lastFpsText = '';
+  private lastFpsVisible = false;
   private zoneBannerTimer: number | null = null;
   private isTouchHint = true;
 
@@ -133,6 +141,7 @@ export class UiManager {
   // Persistent layer containers
   private readonly titleEl = document.createElement('div');
   private readonly hudEl = document.createElement('div');
+  private readonly fpsBadgeEl = document.createElement('div');
   private readonly zoneBannerEl = document.createElement('div');
   private readonly controlsEl = document.createElement('div');
   private readonly interactEl = document.createElement('div');
@@ -150,6 +159,8 @@ export class UiManager {
 
     injectUiStyles();
 
+    this.fpsBadgeEl.className = 'ss-fps-badge hidden';
+    this.fpsBadgeEl.setAttribute('aria-live', 'off');
     this.controlsEl.className = 'controls-layer hidden';
     this.zoneBannerEl.className = 'zone-banner-wrap';
     this.rotateHintEl.className = 'rotate-hint';
@@ -162,6 +173,7 @@ export class UiManager {
 
     this.root.append(
       this.hudEl,
+      this.fpsBadgeEl,
       this.zoneBannerEl,
       this.controlsEl,
       this.miniGameEl,
@@ -439,11 +451,36 @@ export class UiManager {
     if (sheet !== 'none') {
       this.releaseJoystick();
       if (this.miniGames.isActive()) this.miniGames.destroy();
+      this.activeMiniGame = null;
+      this.isHarvesting = false;
     }
   }
 
+  public isMiniGameActive(): boolean {
+    return this.activeMiniGame !== null || this.miniGames.isActive() || this.isHarvesting;
+  }
+
   public isSheetOpen(): boolean {
-    return this.onTitleScreen || this.sheet !== 'none' || this.miniGames.isActive() || this.confirmModal !== null;
+    return (
+      this.onTitleScreen ||
+      this.sheet !== 'none' ||
+      this.activeMiniGame !== null ||
+      this.miniGames.isActive() ||
+      this.confirmModal !== null
+    );
+  }
+
+  public setFps(fps: number, visible: boolean): void {
+    if (visible !== this.lastFpsVisible) {
+      this.lastFpsVisible = visible;
+      this.fpsBadgeEl.classList.toggle('hidden', !visible);
+    }
+    if (!visible) return;
+    const text = `${Math.round(fps)} FPS`;
+    if (text !== this.lastFpsText) {
+      this.lastFpsText = text;
+      this.fpsBadgeEl.textContent = text;
+    }
   }
 
   private renderToasts(): void {
@@ -546,18 +583,21 @@ export class UiManager {
   private returnToTitleScreen(): void {
     this.releaseJoystick();
     if (this.miniGames.isActive()) this.miniGames.destroy();
+    this.activeMiniGame = null;
+    this.isHarvesting = false;
     this.sheet = 'none';
     this.onTitleScreen = true;
     this.lastTitleSig = '';
     this.lastHudSig = '';
     this.lastInteractSig = '';
     this.lastSheetSig = '';
+    this.lastOtaSig = '';
     this.actions.onSoundClick();
     this.rerenderCurrent();
   }
 
   /* ------------------------------------------------------------
-     MINI-GAME INTEGRATION (Strict src/ui/-only wiring)
+     MINI-GAME INTEGRATION (Explicit activeMiniGame / isHarvesting lock)
      ------------------------------------------------------------ */
   private getMiniGameForTarget(
     state: GameState | null,
@@ -584,11 +624,15 @@ export class UiManager {
     state: GameState,
     target: InteractTarget
   ): void {
+    if (this.activeMiniGame !== null || this.miniGames.isActive() || this.isHarvesting) return;
     const bedId = target.bedId;
     if (bedId === undefined) return;
     const bed = state.beds[bedId];
     if (!bed) return;
+    if (kind === 'harvest' && (bed.state !== 'ready' || !bed.cropId)) return;
 
+    this.activeMiniGame = { kind, bedId };
+    if (kind === 'harvest') this.isHarvesting = true;
     this.releaseJoystick();
     this.actions.onSoundClick();
 
@@ -606,6 +650,8 @@ export class UiManager {
       crop,
       sfxEnabled: state.settings.sfxEnabled,
       onCancel: () => {
+        this.activeMiniGame = null;
+        this.isHarvesting = false;
         this.lastInteractSig = '';
         this.rerenderCurrent();
       },
@@ -616,37 +662,13 @@ export class UiManager {
   }
 
   private applyMiniGameRewardsAndInteract(result: MiniGameResult): void {
-    const state = this.lastState;
-    if (!state) return;
-    const bed = state.beds[result.bedId];
-    if (bed) {
-      if (result.growthBoost && bed.state === 'growing') {
-        bed.growthProgress = Math.min(0.99, bed.growthProgress + result.growthBoost);
-      }
-      if (result.fertilityBoost) {
-        bed.fertility = Math.min(1, bed.fertility + result.fertilityBoost);
-      }
-    }
-    if (result.bonusCoins && result.bonusCoins > 0) {
-      state.coins += result.bonusCoins;
-      state.stats.totalCoinsEarned += result.bonusCoins;
-      state.stats.lifetimeCoinsEarned += result.bonusCoins;
-    }
-
-    // Complete the underlying world action (particles, audio, haptics, hybrid roll, save)
-    this.lastInteractSig = '';
-    this.actions.onInteract();
-
-    if (result.kind === 'water' && result.grade === 'perfect') {
-      this.showToast('Perfect Pour! +16% growth boost!', 2800);
-    } else if (result.kind === 'water' && result.grade === 'good') {
-      this.showToast('Nice Pour! +6% growth boost!', 2400);
-    } else if (result.kind === 'harvest' && result.grade === 'perfect' && result.bonusCoins) {
-      this.showToast(`Perfect Harvest! +${result.bonusCoins}c bonus & quality!`, 3000);
-    } else if (result.kind === 'harvest' && result.grade === 'good' && result.bonusCoins) {
-      this.showToast(`Fresh Pull! +${result.bonusCoins}c bonus!`, 2600);
-    } else if (result.kind === 'till' && result.grade === 'perfect') {
-      this.showToast('Swift Prep! +5c & richer soil!', 2600);
+    try {
+      this.activeMiniGame = null;
+      this.lastInteractSig = '';
+      // Delegate authoritative reward granting + plot reset atomically to main.ts
+      this.actions.onCompleteMiniGame(result);
+    } finally {
+      this.isHarvesting = false;
     }
   }
 
@@ -1098,6 +1120,8 @@ export class UiManager {
 
     this.releaseJoystick();
     if (this.miniGames.isActive()) this.miniGames.destroy();
+    this.activeMiniGame = null;
+    this.isHarvesting = false;
 
     this.emitVoiceBlipsForView(view);
 
@@ -1191,11 +1215,18 @@ export class UiManager {
   }
 
   private renderOtaBanner(state: GameState, ota: OtaSnapshot): void {
-    if (this.onTitleScreen || !state.started || this.otaBannerDismissed) {
-      this.otaEl.innerHTML = '';
-      return;
-    }
-    if (ota.status !== 'available' && ota.status !== 'ready') {
+    const showBanner =
+      !this.onTitleScreen &&
+      state.started &&
+      !this.otaBannerDismissed &&
+      (ota.status === 'available' || ota.status === 'ready');
+    const sig = showBanner
+      ? `${ota.status}|${ota.remoteVersion ?? ''}|${ota.message}`
+      : 'hidden';
+    if (sig === this.lastOtaSig) return;
+    this.lastOtaSig = sig;
+
+    if (!showBanner) {
       this.otaEl.innerHTML = '';
       return;
     }
@@ -1215,6 +1246,7 @@ export class UiManager {
     });
     this.otaEl.querySelector('#btn-ota-dismiss')?.addEventListener('click', () => {
       this.otaBannerDismissed = true;
+      this.lastOtaSig = 'hidden';
       this.otaEl.innerHTML = '';
     });
   }
@@ -1241,6 +1273,7 @@ export class UiManager {
       state.settings.sfxEnabled ? '1' : '0',
       state.settings.hapticsEnabled ? '1' : '0',
       state.settings.highQuality ? '1' : '0',
+      state.settings.showFps ? '1' : '0',
       state.settings.timeSpeed,
       ota.status,
       ota.remoteVersion ?? '',
@@ -1633,6 +1666,10 @@ export class UiManager {
               <button class="toggle-btn ${state.settings.highQuality ? 'on' : ''}" data-toggle="highQuality">${state.settings.highQuality ? 'HIGH' : 'BALANCED'}</button>
             </div>
             <div class="setting-row">
+              <span>FPS Counter</span>
+              <button class="toggle-btn ${state.settings.showFps ? 'on' : ''}" data-toggle="showFps">${state.settings.showFps ? 'ON' : 'OFF'}</button>
+            </div>
+            <div class="setting-row">
               <span>Haptic Feedback</span>
               <button class="toggle-btn ${state.settings.hapticsEnabled ? 'on' : ''}" data-toggle="hapticsEnabled">${state.settings.hapticsEnabled ? 'ON' : 'OFF'}</button>
             </div>
@@ -1799,7 +1836,7 @@ export class UiManager {
     this.sheetEl.querySelectorAll<HTMLButtonElement>('[data-toggle]').forEach((btn) => {
       btn.addEventListener('click', () =>
         this.actions.toggleSetting(
-          btn.dataset.toggle as 'musicEnabled' | 'sfxEnabled' | 'hapticsEnabled' | 'highQuality'
+          btn.dataset.toggle as 'musicEnabled' | 'sfxEnabled' | 'hapticsEnabled' | 'highQuality' | 'showFps'
         )
       );
     });

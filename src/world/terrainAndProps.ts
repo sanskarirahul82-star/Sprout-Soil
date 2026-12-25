@@ -3,6 +3,7 @@ import type { GameState, SeasonId, TimePhase, WeatherType } from '../systems/typ
 import {
   createFlatToonMaterial,
   createToonMaterial,
+  getBlobShadowMaterial,
   getProceduralTexture,
 } from './toonMaterials';
 import {
@@ -30,6 +31,7 @@ import {
   POND_POS,
   POND_RADIUS,
   SIGNPOSTS,
+  VILLAGE_COTTAGES,
   WELL_POS,
   WINDMILL_POS,
   WORKSHOP_BUILDING_POS,
@@ -42,6 +44,7 @@ import {
   isInBrook,
   isInsideClearZone,
   isNearPath,
+  type CottageDef,
   type PathSegmentDef,
   type RectBounds,
   type SignpostDef,
@@ -279,7 +282,7 @@ function buildPathRibbonGeometry(seg: PathSegmentDef): THREE.BufferGeometry {
   const uvs: number[] = [];
   const indices: number[] = [];
 
-  const y = seg.surface === 'cobble' ? 0.032 : 0.024;
+  const y = seg.surface === 'cobble' ? 0.020 : 0.016;
   const halfBase = seg.width * 0.5;
   let arcLen = 0;
   let prev = curve.getPoint(0);
@@ -308,8 +311,9 @@ function buildPathRibbonGeometry(seg: PathSegmentDef): THREE.BufferGeometry {
 
     if (i < samples) {
       const base = i * 2;
-      indices.push(base, base + 2, base + 1);
-      indices.push(base + 1, base + 2, base + 3);
+      // Counter-clockwise winding viewed from +Y so roads face upward instead of being back-face culled
+      indices.push(base, base + 1, base + 2);
+      indices.push(base + 1, base + 3, base + 2);
     }
   }
 
@@ -410,7 +414,7 @@ export class TerrainAndProps {
     // Shared procedural MeshToonMaterials
     this.groundMat = createToonMaterial({
       color: SEASON_PALETTES.spring.ground,
-      map: getProceduralTexture('grass', 34, 34),
+      map: getProceduralTexture('grass', 54, 48),
     });
     this.broadleafMat = createToonMaterial({
       color: SEASON_PALETTES.spring.broadleaf,
@@ -493,8 +497,9 @@ export class TerrainAndProps {
       return bh;
     });
 
-    // 4. Zone 2 — Oakhaven Market Square
+    // 4. Zone 2 — Oakhaven Market Square + Scenic Village Cottages
     this.marketHitMesh = this.buildMarketSquare();
+    this.buildVillageCottages(windowGlowMats);
 
     // 5. Zone 3 — Barnaby's Timber Workshop
     const { hitMesh: workshopHitMesh, smokePuffs: wsSmoke } = this.buildWorkshop(windowGlowMats);
@@ -504,6 +509,9 @@ export class TerrainAndProps {
     // 6. Zone 4 — Ancient Heart-Tree & Pond + Wooden Footbridge
     this.heartTreeHitMesh = this.buildHeartTree();
     this.pondWater = this.buildPondAndBridge();
+
+    // Soft dark blob shadows under major structures & Heart-Tree (fast shadowless grounding)
+    this.addStructureBlobShadows();
 
     // 7. Wooden Directional Signposts
     for (const def of SIGNPOSTS) {
@@ -527,6 +535,7 @@ export class TerrainAndProps {
     const zoneLights = zoneLightCoords.map(([x, y, z, dist]) => {
       const pl = new THREE.PointLight('#ffd382', 0, dist, 1.5);
       pl.position.set(x, y, z);
+      pl.visible = false;
       this.group.add(pl);
       return pl;
     });
@@ -553,11 +562,11 @@ export class TerrainAndProps {
   }
 
   private buildTerrain(): void {
-    const width = 236;
-    const depth = 224;
-    const segX = 72;
+    const width = 360;
+    const depth = 310;
+    const segX = 80;
     const segZ = 72;
-    const centerZ = -20;
+    const centerZ = -40;
 
     const geo = new THREE.PlaneGeometry(width, depth, segX, segZ);
     geo.rotateX(-Math.PI / 2);
@@ -579,10 +588,10 @@ export class TerrainAndProps {
 
       // Gentle painterly sunlit meadow patch variation across the open valley floor
       const meadowPatch =
-        Math.sin(wx * 0.08 + wz * 0.06) * 0.5 + 0.5;
+        Math.sin(wx * 0.065 + wz * 0.05) * 0.5 + 0.5;
       cTmp.copy(cCore).lerp(cSunMeadow, meadowPatch * 0.24);
 
-      const slopeT = Math.min(1, wy / 10.5);
+      const slopeT = Math.min(1, wy / 12.5);
       cTmp.lerp(cSlope, slopeT * 0.62).lerp(cRidge, Math.pow(slopeT, 1.7) * 0.52);
 
       const pondDist = Math.hypot(wx - POND_POS.x, wz - POND_POS.z);
@@ -609,19 +618,19 @@ export class TerrainAndProps {
     this.groundMat.vertexColors = true;
     const ground = new THREE.Mesh(geo, this.groundMat);
     ground.position.set(0, 0, centerZ);
-    ground.receiveShadow = true;
+    ground.receiveShadow = false;
     this.group.add(ground);
 
     // Subtle earthen skirt below extreme outer edge
     const skirt = new THREE.Mesh(
-      new THREE.CylinderGeometry(128, 110, 8, 28, 1, true),
+      new THREE.CylinderGeometry(205, 175, 10, 28, 1, true),
       createToonMaterial({
         color: '#6f5942',
-        map: getProceduralTexture('dirt', 18, 1),
+        map: getProceduralTexture('dirt', 24, 1),
         side: THREE.DoubleSide,
       })
     );
-    skirt.position.set(0, -4.2, centerZ);
+    skirt.position.set(0, -5.2, centerZ);
     this.group.add(skirt);
   }
 
@@ -642,7 +651,7 @@ export class TerrainAndProps {
     for (const seg of PATH_SEGMENTS) {
       const geo = buildPathRibbonGeometry(seg);
       const mesh = new THREE.Mesh(geo, seg.surface === 'cobble' ? cobblePathMat : dirtPathMat);
-      mesh.receiveShadow = true;
+      mesh.receiveShadow = false;
       this.group.add(mesh);
     }
 
@@ -690,7 +699,7 @@ export class TerrainAndProps {
       });
       const curbGeo = new THREE.CylinderGeometry(0.65, 0.78, 0.12, 6);
       const curbInst = new THREE.InstancedMesh(curbGeo, curbMat, edgeStones.length);
-      curbInst.receiveShadow = true;
+      curbInst.receiveShadow = false;
       const dummy = new THREE.Object3D();
       for (let i = 0; i < edgeStones.length; i++) {
         const st = edgeStones[i];
@@ -714,12 +723,12 @@ export class TerrainAndProps {
     apronMat.polygonOffsetUnits = -1;
     const apron = new THREE.Mesh(new THREE.BoxGeometry(9.2, 0.05, 9.2), apronMat);
     apron.position.set(GARDEN_ORIGIN.x, 0.006, GARDEN_ORIGIN.z);
-    apron.receiveShadow = true;
+    apron.receiveShadow = false;
     this.group.add(apron);
 
     const porchWalk = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.05, 2.4), apronMat);
     porchWalk.position.set(0, 0.01, -5.7);
-    porchWalk.receiveShadow = true;
+    porchWalk.receiveShadow = false;
     this.group.add(porchWalk);
 
     // Oakhaven Market Square cobblestone plaza + stone rim ring
@@ -735,7 +744,7 @@ export class TerrainAndProps {
       plazaMat
     );
     plaza.position.set(MARKET_PLAZA_CENTER.x, 0.012, MARKET_PLAZA_CENTER.z);
-    plaza.receiveShadow = true;
+    plaza.receiveShadow = false;
     this.group.add(plaza);
 
     const plazaRimMat = createToonMaterial({
@@ -748,7 +757,7 @@ export class TerrainAndProps {
     );
     plazaRim.rotation.x = Math.PI / 2;
     plazaRim.position.set(MARKET_PLAZA_CENTER.x, 0.03, MARKET_PLAZA_CENTER.z);
-    plazaRim.receiveShadow = true;
+    plazaRim.receiveShadow = false;
     this.group.add(plazaRim);
 
     // Packed dirt clearing yard for Barnaby's Timber Workshop
@@ -761,7 +770,7 @@ export class TerrainAndProps {
     wsYardMat.polygonOffsetUnits = -1;
     const wsYard = new THREE.Mesh(new THREE.CylinderGeometry(8.2, 8.6, 0.04, 24), wsYardMat);
     wsYard.position.set(ZONES.workshop.center.x, 0.008, ZONES.workshop.center.z - 0.6);
-    wsYard.receiveShadow = true;
+    wsYard.receiveShadow = false;
     this.group.add(wsYard);
 
     // Mossy stone sanctuary apron around the Ancient Heart-Tree
@@ -777,7 +786,7 @@ export class TerrainAndProps {
       shrineFloorMat
     );
     shrineFloor.position.set(HEART_TREE_INTERACT_POS.x, 0.012, HEART_TREE_INTERACT_POS.z - 1.5);
-    shrineFloor.receiveShadow = true;
+    shrineFloor.receiveShadow = false;
     this.group.add(shrineFloor);
   }
 
@@ -801,7 +810,7 @@ export class TerrainAndProps {
       rimColor: '#ecffff',
     });
     const water = new THREE.Mesh(buildBrookRibbonGeometry(0.92, 0.042), waterMat);
-    water.receiveShadow = true;
+    water.receiveShadow = false;
     bg.add(water);
 
     // Smooth river bank pebbles via InstancedMesh (no shadows)
@@ -830,7 +839,7 @@ export class TerrainAndProps {
         map: getProceduralTexture('mossStone', 1, 1),
       });
       const rockInst = new THREE.InstancedMesh(rockGeo, rockMat, stones.length);
-      rockInst.receiveShadow = true;
+      rockInst.receiveShadow = false;
       const dummy = new THREE.Object3D();
       for (let i = 0; i < stones.length; i++) {
         const s = stones[i];
@@ -843,6 +852,23 @@ export class TerrainAndProps {
       rockInst.instanceMatrix.needsUpdate = true;
       bg.add(rockInst);
     }
+
+    // Subtle animated water ripples shimmering along the brook near the bridge
+    const brookRippleZs = [-6.5, -1.2, 8.2, 13.5];
+    brookRippleZs.forEach((rz, i) => {
+      const rMat = new THREE.MeshBasicMaterial({
+        color: 0xe6fbff,
+        transparent: true,
+        opacity: 0.42,
+        depthWrite: false,
+      });
+      const rMesh = new THREE.Mesh(new THREE.RingGeometry(0.28, 0.36, 18), rMat);
+      rMesh.rotation.x = -Math.PI / 2;
+      rMesh.position.set(getBrookCenterX(rz) + (i % 2 === 0 ? -0.35 : 0.4), 0.064, rz);
+      rMesh.userData = { phase: i * 0.25 + 0.1 };
+      bg.add(rMesh);
+      this.pondRipples.push(rMesh);
+    });
 
     this.group.add(bg);
 
@@ -890,8 +916,8 @@ export class TerrainAndProps {
       const plank = new THREE.Mesh(plankGeo, plankMat);
       plank.position.set(0, archY, z);
       plank.rotation.x = -Math.atan(slope);
-      plank.castShadow = true;
-      plank.receiveShadow = true;
+      plank.castShadow = false;
+      plank.receiveShadow = false;
       bg.add(plank);
     }
 
@@ -905,7 +931,7 @@ export class TerrainAndProps {
         const baseY = Math.sin(t * Math.PI) * maxArch + 0.1;
         const post = new THREE.Mesh(postGeo, railMat);
         post.position.set(sx, baseY + 0.44, z);
-        post.castShadow = true;
+        post.castShadow = false;
         bg.add(post);
 
         const cap = new THREE.Mesh(capGeo, plankMat);
@@ -925,7 +951,7 @@ export class TerrainAndProps {
         const rail = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.09, segLen + 0.08), railMat);
         rail.position.set(sx, (y0 + y1) * 0.5, (z0 + z1) * 0.5);
         rail.rotation.x = -Math.atan2(y1 - y0, z1 - z0);
-        rail.castShadow = true;
+        rail.castShadow = false;
         bg.add(rail);
 
         const midRail = rail.clone();
@@ -939,7 +965,7 @@ export class TerrainAndProps {
     for (const sz of [-bLen * 0.5 - 0.14, bLen * 0.5 + 0.14]) {
       const ab = new THREE.Mesh(abutGeo, abutMat);
       ab.position.set(0, 0.04, sz);
-      ab.receiveShadow = true;
+      ab.receiveShadow = false;
       bg.add(ab);
     }
 
@@ -980,15 +1006,15 @@ export class TerrainAndProps {
     // Foundation plinth
     const base = new THREE.Mesh(new THREE.BoxGeometry(6.9, 0.52, 4.45), stoneMat);
     base.position.y = 0.26;
-    base.castShadow = true;
-    base.receiveShadow = true;
+    base.castShadow = false;
+    base.receiveShadow = false;
     house.add(base);
 
     // Cream lime-plaster cottage walls
     const walls = new THREE.Mesh(new THREE.BoxGeometry(6.4, 2.85, 3.9), plasterMat);
     walls.position.y = 1.92;
-    walls.castShadow = true;
-    walls.receiveShadow = true;
+    walls.castShadow = false;
+    walls.receiveShadow = false;
     house.add(walls);
 
     // Half-timbered corner & mid beams
@@ -996,7 +1022,7 @@ export class TerrainAndProps {
       for (const sz of [-1.92, 1.92]) {
         const beam = new THREE.Mesh(new THREE.BoxGeometry(0.24, 2.95, 0.24), timberMat);
         beam.position.set(sx, 1.92, sz);
-        beam.castShadow = true;
+        beam.castShadow = false;
         house.add(beam);
       }
     }
@@ -1024,8 +1050,8 @@ export class TerrainAndProps {
     roofGeo.rotateY(Math.PI / 2);
     roofGeo.translate(-3.725, 3.18, 0);
     const roof = new THREE.Mesh(roofGeo, roofMat);
-    roof.castShadow = true;
-    roof.receiveShadow = true;
+    roof.castShadow = false;
+    roof.receiveShadow = false;
     house.add(roof);
 
     // Gable wall triangles filling the ends cleanly
@@ -1038,8 +1064,8 @@ export class TerrainAndProps {
     gableGeo.rotateY(Math.PI / 2);
     gableGeo.translate(-3.16, 3.24, 0);
     const gableWalls = new THREE.Mesh(gableGeo, plasterMat);
-    gableWalls.castShadow = true;
-    gableWalls.receiveShadow = true;
+    gableWalls.castShadow = false;
+    gableWalls.receiveShadow = false;
     house.add(gableWalls);
 
     // Roof ridge crest & end finials
@@ -1063,7 +1089,7 @@ export class TerrainAndProps {
       createToonMaterial({ color: '#b87662', map: getProceduralTexture('mossStone', 1, 2) })
     );
     chimney.position.set(2.22, 4.45, 0.45);
-    chimney.castShadow = true;
+    chimney.castShadow = false;
     house.add(chimney);
     const chimneyCap = new THREE.Mesh(new THREE.BoxGeometry(1.04, 0.18, 1.04), stoneMat);
     chimneyCap.position.set(2.22, 5.7, 0.45);
@@ -1075,8 +1101,8 @@ export class TerrainAndProps {
       createToonMaterial({ color: '#b58454', map: getProceduralTexture('timber', 2, 1) })
     );
     porchDeck.position.set(0, 0.18, 2.38);
-    porchDeck.receiveShadow = true;
-    porchDeck.castShadow = true;
+    porchDeck.receiveShadow = false;
+    porchDeck.castShadow = false;
     house.add(porchDeck);
 
     const step = new THREE.Mesh(
@@ -1084,7 +1110,7 @@ export class TerrainAndProps {
       createToonMaterial({ color: '#a87849', map: getProceduralTexture('timber', 1.5, 0.5) })
     );
     step.position.set(0, 0.06, 3.06);
-    step.receiveShadow = true;
+    step.receiveShadow = false;
     house.add(step);
 
     // Arched stone doorway & warm plank door
@@ -1108,12 +1134,12 @@ export class TerrainAndProps {
     const awning = new THREE.Mesh(new THREE.BoxGeometry(2.7, 0.16, 1.3), roofMat);
     awning.position.set(0, 2.58, 2.38);
     awning.rotation.x = 0.25;
-    awning.castShadow = true;
+    awning.castShadow = false;
     house.add(awning);
     for (const px of [-1.1, 1.1]) {
       const post = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.085, 2.3, 8), timberMat);
       post.position.set(px, 1.38, 2.76);
-      post.castShadow = true;
+      post.castShadow = false;
       house.add(post);
     }
 
@@ -1212,8 +1238,8 @@ export class TerrainAndProps {
       new THREE.LatheGeometry(basePts, 14),
       createToonMaterial({ color: '#bbb3a2', map: getProceduralTexture('mossStone', 3, 1) })
     );
-    baseStone.castShadow = true;
-    baseStone.receiveShadow = true;
+    baseStone.castShadow = false;
+    baseStone.receiveShadow = false;
     g.add(baseStone);
 
     const towerPts = [
@@ -1230,8 +1256,8 @@ export class TerrainAndProps {
         rimStrength: 0.16,
       })
     );
-    tower.castShadow = true;
-    tower.receiveShadow = true;
+    tower.castShadow = false;
+    tower.receiveShadow = false;
     g.add(tower);
 
     const timberMat = createToonMaterial({
@@ -1260,7 +1286,7 @@ export class TerrainAndProps {
       })
     );
     roof.position.y = 5.58;
-    roof.castShadow = true;
+    roof.castShadow = false;
     g.add(roof);
 
     // Arched door & round loft window
@@ -1329,7 +1355,7 @@ export class TerrainAndProps {
 
       const cloth = new THREE.Mesh(clothGeo, clothMat);
       cloth.position.set(0.48, 2.08, 0.05);
-      cloth.castShadow = true;
+      cloth.castShadow = false;
       arm.add(cloth);
       sails.add(arm);
     }
@@ -1349,8 +1375,8 @@ export class TerrainAndProps {
     });
     const stone = new THREE.Mesh(new THREE.CylinderGeometry(0.84, 0.92, 0.84, 14), stoneMat);
     stone.position.y = 0.42;
-    stone.castShadow = true;
-    stone.receiveShadow = true;
+    stone.castShadow = false;
+    stone.receiveShadow = false;
     wg.add(stone);
 
     const rim = new THREE.Mesh(new THREE.TorusGeometry(0.78, 0.12, 7, 16), stoneMat);
@@ -1370,7 +1396,7 @@ export class TerrainAndProps {
     for (const sx of [-0.68, 0.68]) {
       const p = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 1.5, 7), wood);
       p.position.set(sx, 1.4, 0);
-      p.castShadow = true;
+      p.castShadow = false;
       wg.add(p);
     }
     const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.4, 7), wood);
@@ -1395,7 +1421,7 @@ export class TerrainAndProps {
     );
     roof.position.y = 2.4;
     roof.rotation.y = Math.PI / 4;
-    roof.castShadow = true;
+    roof.castShadow = false;
     wg.add(roof);
 
     this.group.add(wg);
@@ -1412,8 +1438,8 @@ export class TerrainAndProps {
     });
     const bin = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.7, 0.9), binMat);
     bin.position.y = 0.35;
-    bin.castShadow = true;
-    bin.receiveShadow = true;
+    bin.castShadow = false;
+    bin.receiveShadow = false;
     cg.add(bin);
 
     const mulch = new THREE.Mesh(
@@ -1435,19 +1461,19 @@ export class TerrainAndProps {
     const wood = createToonMaterial({ color: '#8f5d38', map: getProceduralTexture('timber', 1, 1.5) });
     const post = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.082, 1.08, 8), wood);
     post.position.y = 0.54;
-    post.castShadow = true;
+    post.castShadow = false;
     mg.add(post);
 
     const boxMat = createFlatToonMaterial('#5b82a8', { rimStrength: 0.2 });
     const body = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.26, 0.6), boxMat);
     body.position.y = 1.16;
-    body.castShadow = true;
+    body.castShadow = false;
     mg.add(body);
 
     const arch = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.6, 12), boxMat);
     arch.rotation.x = Math.PI / 2;
     arch.position.y = 1.29;
-    arch.castShadow = true;
+    arch.castShadow = false;
     mg.add(arch);
 
     const flag = new THREE.Group();
@@ -1484,15 +1510,20 @@ export class TerrainAndProps {
       { x: -3.9, z: -4.95, rotY: 0 },
       { x: 3.9, z: -4.95, rotY: 0 },
       { x: -3.9, z: 5.15, rotY: 0 },
-      // East pasture border along north edge of road
-      { x: 11.4, z: 1.9, rotY: 0.18 },
-      { x: 14.0, z: 1.45, rotY: 0.18 },
-      { x: 30.8, z: 0.9, rotY: 0.06 },
-      { x: 33.4, z: 0.75, rotY: 0.06 },
-      // West meadow pasture border
-      { x: -12.6, z: 3.2, rotY: -0.22 },
-      { x: -15.2, z: 2.6, rotY: -0.22 },
-      { x: -23.8, z: 0.2, rotY: -0.2 },
+      // East winding road pasture border
+      { x: 14.5, z: 5.2, rotY: -0.32 },
+      { x: 17.0, z: 6.1, rotY: -0.32 },
+      { x: 26.5, z: 9.2, rotY: -0.14 },
+      { x: 29.2, z: 9.4, rotY: 0.08 },
+      { x: 56.5, z: -2.0, rotY: 0.45 },
+      { x: 75.0, z: -5.2, rotY: -0.22 },
+      { x: 77.5, z: -4.6, rotY: -0.22 },
+      // West winding meadow road border
+      { x: -16.0, z: 6.8, rotY: -0.25 },
+      { x: -18.5, z: 7.4, rotY: -0.25 },
+      { x: -34.0, z: 4.8, rotY: 0.34 },
+      { x: -55.0, z: -3.4, rotY: 0.38 },
+      { x: -67.0, z: -7.8, rotY: 0.24 },
     ];
 
     const woodMat = createToonMaterial({
@@ -1505,8 +1536,8 @@ export class TerrainAndProps {
     const postInst = new THREE.InstancedMesh(postGeo, woodMat, segments.length * 2);
     const railInst = new THREE.InstancedMesh(railGeo, woodMat, segments.length * 2);
     // Keep fences lightweight: no shadow casting on thin rails
-    postInst.receiveShadow = true;
-    railInst.receiveShadow = true;
+    postInst.receiveShadow = false;
+    railInst.receiveShadow = false;
 
     const dummy = new THREE.Object3D();
     let pi = 0;
@@ -1598,7 +1629,7 @@ export class TerrainAndProps {
       createToonMaterial({ color: '#9c6b40', map: getProceduralTexture('timber', 1, 1) })
     );
     stand.position.y = 0.18;
-    stand.castShadow = true;
+    stand.castShadow = false;
     bg.add(stand);
 
     const skepPts = [
@@ -1614,7 +1645,7 @@ export class TerrainAndProps {
       createFlatToonMaterial('#ebbc5b', { rimStrength: 0.2 })
     );
     skep.position.y = 0.36;
-    skep.castShadow = true;
+    skep.castShadow = false;
     bg.add(skep);
 
     const beeGeo = new THREE.SphereGeometry(0.048, 5, 4);
@@ -1647,8 +1678,8 @@ export class TerrainAndProps {
 
     const counter = new THREE.Mesh(new THREE.BoxGeometry(3.5, 0.96, 1.4), woodMat);
     counter.position.y = 0.48;
-    counter.castShadow = true;
-    counter.receiveShadow = true;
+    counter.castShadow = false;
+    counter.receiveShadow = false;
     sg.add(counter);
 
     for (const sx of [-1.65, 1.65]) {
@@ -1658,14 +1689,14 @@ export class TerrainAndProps {
           darkWoodMat
         );
         post.position.set(sx, sz < 0 ? 1.29 : 1.09, sz);
-        post.castShadow = true;
+        post.castShadow = false;
         sg.add(post);
       }
     }
 
     const backWall = new THREE.Mesh(new THREE.BoxGeometry(3.3, 1.56, 0.12), woodMat);
     backWall.position.set(0, 1.66, -0.62);
-    backWall.castShadow = true;
+    backWall.castShadow = false;
     sg.add(backWall);
 
     // Striped coral & cream scalloped awning
@@ -1681,7 +1712,7 @@ export class TerrainAndProps {
       const stripe = new THREE.Mesh(new THREE.BoxGeometry(stripeW + 0.01, 0.1, 2.08), m);
       stripe.position.set(sx, 2.4, 0.15);
       stripe.rotation.x = 0.24;
-      stripe.castShadow = true;
+      stripe.castShadow = false;
       sg.add(stripe);
 
       const scallop = new THREE.Mesh(scallopGeo, m);
@@ -1730,7 +1761,7 @@ export class TerrainAndProps {
     board.position.set(-2.15, 0.64, 0.75);
     board.rotation.y = 0.42;
     board.rotation.x = -0.18;
-    board.castShadow = true;
+    board.castShadow = false;
     sg.add(board);
 
     const hitMesh = new THREE.Mesh(
@@ -1781,7 +1812,7 @@ export class TerrainAndProps {
     for (const [bx, bz] of barrelSpots) {
       const br = new THREE.Mesh(barrelGeo, barrelMat);
       br.position.set(bx, 0, bz);
-      br.castShadow = true;
+      br.castShadow = false;
       const hoop = new THREE.Mesh(hoopGeo, hoopMat);
       hoop.rotation.x = Math.PI / 2;
       hoop.position.set(bx, 0.5, bz);
@@ -1829,14 +1860,14 @@ export class TerrainAndProps {
 
     const counter = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.88, 1.05), woodMat);
     counter.position.y = 0.44;
-    counter.castShadow = true;
-    counter.receiveShadow = true;
+    counter.castShadow = false;
+    counter.receiveShadow = false;
     g.add(counter);
 
     for (const sx of [-1.02, 1.02]) {
       const p = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 2.05, 7), darkWoodMat);
       p.position.set(sx, 1.02, -0.44);
-      p.castShadow = true;
+      p.castShadow = false;
       g.add(p);
     }
     const matA = createFlatToonMaterial(stripeA);
@@ -1846,7 +1877,7 @@ export class TerrainAndProps {
       const stripe = new THREE.Mesh(new THREE.BoxGeometry(sw + 0.01, 0.09, 1.48), i % 2 === 0 ? matA : matB);
       stripe.position.set(-1.2 + sw * (i + 0.5), 2.08, 0.08);
       stripe.rotation.x = 0.22;
-      stripe.castShadow = true;
+      stripe.castShadow = false;
       g.add(stripe);
     }
     const potMat = createFlatToonMaterial('#c47452');
@@ -1863,6 +1894,143 @@ export class TerrainAndProps {
       g.add(pot, bloom);
     }
     this.group.add(g);
+  }
+
+  /** Lightweight scenic cottages placed between the brook bridge, east road, and Market Square. */
+  private buildVillageCottages(windowGlowMats: THREE.MeshToonMaterial[]): void {
+    const stoneMat = createToonMaterial({
+      color: '#c2bca9',
+      map: getProceduralTexture('mossStone', 2, 1),
+    });
+    const plasterMat = createToonMaterial({
+      color: '#f8ebd4',
+      map: getProceduralTexture('plaster', 2, 1.5),
+      rimStrength: 0.16,
+      rimColor: '#fff6de',
+    });
+    const windowGlowMat = createToonMaterial({
+      color: '#ffe8a8',
+      emissive: '#ffbc63',
+      emissiveIntensity: 0.14,
+    });
+    windowGlowMats.push(windowGlowMat);
+
+    const roofShape = new THREE.Shape();
+    roofShape.moveTo(-2.35, 0);
+    roofShape.lineTo(0, 1.85);
+    roofShape.lineTo(2.35, 0);
+    roofShape.lineTo(2.05, -0.18);
+    roofShape.lineTo(0, 1.48);
+    roofShape.lineTo(-2.05, -0.18);
+    roofShape.closePath();
+    const roofGeo = new THREE.ExtrudeGeometry(roofShape, { depth: 5.9, bevelEnabled: false });
+    roofGeo.rotateY(Math.PI / 2);
+    roofGeo.translate(-2.95, 2.75, 0);
+
+    const gableShape = new THREE.Shape();
+    gableShape.moveTo(-2.0, 0);
+    gableShape.lineTo(0, 1.55);
+    gableShape.lineTo(2.0, 0);
+    gableShape.closePath();
+    const gableGeo = new THREE.ExtrudeGeometry(gableShape, { depth: 5.2, bevelEnabled: false });
+    gableGeo.rotateY(Math.PI / 2);
+    gableGeo.translate(-2.6, 2.75, 0);
+
+    const doorGeo = new THREE.BoxGeometry(1.0, 1.7, 0.14);
+    const winGeo = new THREE.BoxGeometry(0.85, 0.85, 0.12);
+    const chimneyGeo = new THREE.BoxGeometry(0.75, 2.0, 0.75);
+    const smokeGeo = new THREE.SphereGeometry(0.24, 6, 5);
+
+    VILLAGE_COTTAGES.forEach((def: CottageDef, idx: number) => {
+      const cg = new THREE.Group();
+      cg.name = def.id;
+      cg.position.set(def.x, getTerrainHeight(def.x, def.z), def.z);
+      cg.rotation.y = def.yaw;
+
+      const trimMat = createToonMaterial({
+        color: def.trimColor,
+        map: getProceduralTexture('timber', 1, 2),
+      });
+      const roofMat = createToonMaterial({
+        color: def.roofColor,
+        map: getProceduralTexture('roofTile', 4, 2.5),
+        rimStrength: 0.18,
+      });
+
+      const base = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.42, 4.0), stoneMat);
+      base.position.y = 0.21;
+      const walls = new THREE.Mesh(new THREE.BoxGeometry(5.2, 2.5, 3.6), plasterMat);
+      walls.position.y = 1.65;
+      const roof = new THREE.Mesh(roofGeo, roofMat);
+      const gables = new THREE.Mesh(gableGeo, plasterMat);
+      const door = new THREE.Mesh(doorGeo, trimMat);
+      door.position.set(0, 1.25, 1.82);
+
+      cg.add(base, walls, roof, gables, door);
+
+      for (const wx of [-1.45, 1.45]) {
+        const win = new THREE.Mesh(winGeo, windowGlowMat);
+        win.position.set(wx, 1.75, 1.82);
+        cg.add(win);
+      }
+
+      const chimney = new THREE.Mesh(chimneyGeo, stoneMat);
+      chimney.position.set(1.75, 3.7, -0.35);
+      cg.add(chimney);
+
+      // Gentle rising chimney smoke puffs on the scenic village cottages too
+      for (let s = 0; s < 3; s++) {
+        const m = new THREE.Mesh(
+          smokeGeo,
+          new THREE.MeshBasicMaterial({
+            color: 0xfffaf0,
+            transparent: true,
+            opacity: 0.36,
+            depthWrite: false,
+          })
+        );
+        m.position.set(1.75, 4.85, -0.35);
+        cg.add(m);
+        this.smokePuffs.push({
+          mesh: m,
+          offset: (s / 3 + idx * 0.21) % 1,
+          baseX: 1.75,
+          baseY: 4.85,
+          baseZ: -0.35,
+          rise: 3.1,
+          driftX: 1.0,
+          speed: 0.18 + idx * 0.02,
+        });
+      }
+
+      this.group.add(cg);
+    });
+  }
+
+  /** Fast dark soft blob-shadow planes under major buildings, props, and Heart-Tree trunk. */
+  private addStructureBlobShadows(): void {
+    const mat = getBlobShadowMaterial();
+    const planeGeo = new THREE.PlaneGeometry(1, 1);
+    const blobs: Array<[number, number, number, number]> = [
+      [FARMHOUSE_POS.x, FARMHOUSE_POS.z + 0.2, 9.8, 7.6],
+      [WINDMILL_POS.x, WINDMILL_POS.z, 5.2, 5.2],
+      [WELL_POS.x, WELL_POS.z, 2.8, 2.8],
+      [MARKET_STALL_POS.x, MARKET_STALL_POS.z, 5.2, 3.6],
+      [MARKET_SIDE_STALL_EAST.x, MARKET_SIDE_STALL_EAST.z, 3.6, 4.2],
+      [MARKET_SIDE_STALL_WEST.x, MARKET_SIDE_STALL_WEST.z, 3.6, 4.0],
+      [WORKSHOP_BUILDING_POS.x, WORKSHOP_BUILDING_POS.z + 0.4, 9.2, 7.4],
+      [WORKSHOP_LUMBER_POS.x, WORKSHOP_LUMBER_POS.z, 4.0, 4.0],
+      [HEART_TREE_POS.x, HEART_TREE_POS.z, 13.5, 13.5],
+      ...VILLAGE_COTTAGES.map((c) => [c.x, c.z, 8.2, 6.8] as [number, number, number, number]),
+    ];
+
+    for (const [bx, bz, sx, sz] of blobs) {
+      const m = new THREE.Mesh(planeGeo, mat);
+      m.rotation.x = -Math.PI / 2;
+      m.position.set(bx, getTerrainHeight(bx, bz) + 0.032, bz);
+      m.scale.set(sx, sz, 1);
+      this.group.add(m);
+    }
   }
 
   private buildWorkshop(windowGlowMats: THREE.MeshToonMaterial[]): {
@@ -1895,21 +2063,21 @@ export class TerrainAndProps {
 
     const base = new THREE.Mesh(new THREE.BoxGeometry(6.5, 0.46, 4.7), stoneMat);
     base.position.y = 0.23;
-    base.castShadow = true;
-    base.receiveShadow = true;
+    base.castShadow = false;
+    base.receiveShadow = false;
     wg.add(base);
 
     const walls = new THREE.Mesh(new THREE.BoxGeometry(6.0, 2.8, 3.6), timberMat);
     walls.position.set(0, 1.86, -0.4);
-    walls.castShadow = true;
-    walls.receiveShadow = true;
+    walls.castShadow = false;
+    walls.receiveShadow = false;
     wg.add(walls);
 
     for (const sx of [-2.98, 2.98]) {
       for (const sz of [-2.18, 1.4]) {
         const b = new THREE.Mesh(new THREE.BoxGeometry(0.26, 2.9, 0.26), darkBeamMat);
         b.position.set(sx, 1.86, sz);
-        b.castShadow = true;
+        b.castShadow = false;
         wg.add(b);
       }
     }
@@ -1932,8 +2100,8 @@ export class TerrainAndProps {
     roofGeo.rotateY(Math.PI / 2);
     roofGeo.translate(-3.625, 3.12, 0.65);
     const roof = new THREE.Mesh(roofGeo, roofMat);
-    roof.castShadow = true;
-    roof.receiveShadow = true;
+    roof.castShadow = false;
+    roof.receiveShadow = false;
     wg.add(roof);
 
     // Porch deck & rounded posts
@@ -1942,12 +2110,12 @@ export class TerrainAndProps {
       createToonMaterial({ color: '#ab7b4f', map: getProceduralTexture('timber', 3, 1.5) })
     );
     porch.position.set(0, 0.14, 2.5);
-    porch.receiveShadow = true;
+    porch.receiveShadow = false;
     wg.add(porch);
     for (const px of [-2.75, 2.75]) {
       const post = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 2.95, 8), darkBeamMat);
       post.position.set(px, 1.62, 3.35);
-      post.castShadow = true;
+      post.castShadow = false;
       wg.add(post);
     }
 
@@ -1969,7 +2137,7 @@ export class TerrainAndProps {
     // Workbench & copper pipes
     const bench = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.16, 0.92), timberMat);
     bench.position.set(0.85, 0.96, 2.78);
-    bench.castShadow = true;
+    bench.castShadow = false;
     wg.add(bench);
     for (const lx of [-0.15, 1.85]) {
       for (const lz of [2.42, 3.12]) {
@@ -1991,7 +2159,7 @@ export class TerrainAndProps {
     anvilBase.position.set(-1.55, 0.4, 2.85);
     const anvilBody = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.18, 0.3), ironMat);
     anvilBody.position.set(-1.55, 0.64, 2.85);
-    anvilBody.castShadow = true;
+    anvilBody.castShadow = false;
     const anvilHorn = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.34, 7), ironMat);
     anvilHorn.rotation.z = -Math.PI / 2;
     anvilHorn.position.set(-1.12, 0.64, 2.85);
@@ -2000,7 +2168,7 @@ export class TerrainAndProps {
     // Forge chimney + smoke
     const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.8, 2.15, 0.8), stoneMat);
     chimney.position.set(-2.2, 4.2, -0.5);
-    chimney.castShadow = true;
+    chimney.castShadow = false;
     wg.add(chimney);
 
     const smokePuffs: SmokePuff[] = [];
@@ -2050,7 +2218,7 @@ export class TerrainAndProps {
       for (let i = 0; i < n; i++) {
         const log = new THREE.Mesh(logGeo, logMat);
         log.position.set((i - (n - 1) * 0.5) * 0.46, 0.22 + row * 0.36, 0);
-        log.castShadow = true;
+        log.castShadow = false;
         lg.add(log);
       }
     }
@@ -2083,8 +2251,8 @@ export class TerrainAndProps {
       new THREE.Vector2(0, 7.8),
     ];
     const trunk = new THREE.Mesh(new THREE.LatheGeometry(trunkPts, 14), barkMat);
-    trunk.castShadow = true;
-    trunk.receiveShadow = true;
+    trunk.castShadow = false;
+    trunk.receiveShadow = false;
     hg.add(trunk);
 
     // 6 graceful curved TubeGeometry root buttresses
@@ -2099,8 +2267,8 @@ export class TerrainAndProps {
       ]);
       const rootGeo = new THREE.TubeGeometry(curve, 8, 0.42, 7, false);
       const root = new THREE.Mesh(rootGeo, barkMat);
-      root.castShadow = true;
-      root.receiveShadow = true;
+      root.castShadow = false;
+      root.receiveShadow = false;
       hg.add(root);
     }
 
@@ -2130,7 +2298,7 @@ export class TerrainAndProps {
         new THREE.Vector3(tx, ty, tz),
       ]);
       const br = new THREE.Mesh(new THREE.TubeGeometry(curve, 7, 0.34, 7, false), barkMat);
-      br.castShadow = true;
+      br.castShadow = false;
       hg.add(br);
     }
 
@@ -2161,8 +2329,8 @@ export class TerrainAndProps {
       const puff = new THREE.Mesh(puffGeo, isBlossom ? blossomSpiritMat : this.spiritLeafMat);
       puff.position.set(px, py, pz);
       puff.scale.set(r * 1.18, r * 0.74, r * 1.14);
-      puff.castShadow = true;
-      puff.receiveShadow = true;
+      puff.castShadow = false;
+      puff.receiveShadow = false;
       canopyGroup.add(puff);
     }
     hg.add(canopyGroup);
@@ -2197,8 +2365,8 @@ export class TerrainAndProps {
       const monolith = new THREE.Mesh(new THREE.BoxGeometry(0.48, stoneH, 0.32), stoneMat);
       monolith.position.set(rx, stoneH * 0.5, rz);
       monolith.rotation.y = -a + Math.PI / 2;
-      monolith.castShadow = true;
-      monolith.receiveShadow = true;
+      monolith.castShadow = false;
+      monolith.receiveShadow = false;
       hg.add(monolith);
 
       const glyph = new THREE.Mesh(new THREE.BoxGeometry(0.11, stoneH * 0.55, 0.35), this.heartRuneMat);
@@ -2277,7 +2445,7 @@ export class TerrainAndProps {
       })
     );
     water.position.y = 0.052;
-    water.receiveShadow = true;
+    water.receiveShadow = false;
     pg.add(water);
 
     const rippleCenters: Array<[number, number]> = [
@@ -2322,7 +2490,7 @@ export class TerrainAndProps {
       rock.position.set(Math.cos(a) * (POND_RADIUS + 0.08), 0.12, Math.sin(a) * (POND_RADIUS + 0.08));
       rock.scale.set(0.9 + rand() * 0.65, 0.42 + rand() * 0.32, 0.85 + rand() * 0.45);
       rock.rotation.set(rand() * 0.2, a, rand() * 0.2);
-      rock.receiveShadow = true;
+      rock.receiveShadow = false;
       pg.add(rock);
     }
 
@@ -2387,7 +2555,7 @@ export class TerrainAndProps {
     const wood = createToonMaterial({ color: '#875734', map: getProceduralTexture('timber', 1, 2) });
     const post = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.09, 1.62, 8), wood);
     post.position.y = 0.81;
-    post.castShadow = true;
+    post.castShadow = false;
     sg.add(post);
 
     const tex = makeSignBoardTexture(def.title);
@@ -2395,7 +2563,7 @@ export class TerrainAndProps {
     const boardMat = createToonMaterial({ color: '#ffffff', map: tex });
     const board = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.54, 0.09), boardMat);
     board.position.set(0, 1.26, 0.08);
-    board.castShadow = true;
+    board.castShadow = false;
     sg.add(board);
 
     const cap = new THREE.Mesh(
@@ -2430,7 +2598,7 @@ export class TerrainAndProps {
 
     const post = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.088, 2.08, 7), wood);
     post.position.y = 1.04;
-    post.castShadow = true;
+    post.castShadow = false;
     lg.add(post);
 
     const arm = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.068, 0.068), iron);
@@ -2482,6 +2650,7 @@ export class TerrainAndProps {
     const pineMats: THREE.Matrix4[] = [];
     const broadMats: THREE.Matrix4[] = [];
     const blossomMats: THREE.Matrix4[] = [];
+    const treeShadowMats: THREE.Matrix4[] = [];
     const boulderMats: THREE.Matrix4[] = [];
     const dummy = new THREE.Object3D();
 
@@ -2493,40 +2662,64 @@ export class TerrainAndProps {
       allowInside = false
     ) => {
       if (!allowInside && (isNearPath(x, z, 2.2) || isInsideClearZone(x, z, 1.4))) return;
-      const y = getTerrainHeight(x, z) - 0.14;
-      dummy.position.set(x, y, z);
+      const groundY = getTerrainHeight(x, z);
+      dummy.position.set(x, groundY - 0.14, z);
       dummy.rotation.set((rand() - 0.5) * 0.05, rand() * Math.PI * 2, (rand() - 0.5) * 0.05);
       dummy.scale.setScalar(scale);
       dummy.updateMatrix();
       if (kind === 'pine') pineMats.push(dummy.matrix.clone());
       else if (kind === 'blossom') blossomMats.push(dummy.matrix.clone());
       else broadMats.push(dummy.matrix.clone());
+
+      // Fast dark soft blob-shadow plane grounded under each tree
+      dummy.position.set(x, groundY + 0.030, z);
+      dummy.rotation.set(-Math.PI / 2, 0, 0);
+      const sr = scale * (kind === 'pine' ? 3.5 : 4.2);
+      dummy.scale.set(sr, sr, 1);
+      dummy.updateMatrix();
+      treeShadowMats.push(dummy.matrix.clone());
     };
 
-    // 1. A few spaced-out landmark accent trees framing outer zone edges & scenic vista
+    // 1. Spaced-out landmark accent trees framing the expanded roads, cottages & zone edges
     const accents: Array<[number, number, number, 'pine' | 'broad' | 'blossom']> = [
-      // Gentle backdrop well behind farmhouse (far clear of sightline)
-      [-18.5, -16.8, 1.25, 'broad'],
-      [-23.0, -19.5, 1.15, 'pine'],
-      [20.5, -14.2, 1.22, 'blossom'],
-      // Meadow brook northern bend
-      [27.8, -11.5, 1.18, 'blossom'],
-      [21.6, 14.5, 1.28, 'broad'],
-      // Far outskirts of Oakhaven Market Square
-      [53.5, 9.8, 1.24, 'broad'],
-      [54.2, -7.8, 1.32, 'pine'],
-      [35.2, -10.8, 1.18, 'blossom'],
-      // Far outskirts of Barnaby's Timber Workshop
-      [-52.6, 6.2, 1.3, 'pine'],
-      [-53.8, -13.5, 1.28, 'pine'],
-      [-34.5, -15.2, 1.2, 'broad'],
-      // Heart-Tree northern grove framing the sanctuary without crowding
-      [-19.5, -45.5, 1.26, 'pine'],
-      [-17.8, -58.2, 1.32, 'broad'],
-      [16.4, -46.5, 1.24, 'blossom'],
-      [15.6, -59.5, 1.3, 'pine'],
-      [-11.8, -62.5, 1.28, 'blossom'],
-      [11.2, -63.0, 1.25, 'broad'],
+      // Gentle backdrop well behind farmhouse
+      [-18.5, -18.0, 1.25, 'broad'],
+      [-26.0, -24.5, 1.18, 'pine'],
+      [25.5, -14.2, 1.22, 'blossom'],
+      // Along the winding east market road & brook valley
+      [24.0, 1.8, 1.18, 'blossom'],
+      [33.5, 2.8, 1.26, 'broad'],
+      [40.5, 19.5, 1.24, 'broad'],
+      [54.5, -14.5, 1.22, 'blossom'],
+      [57.0, 14.5, 1.26, 'broad'],
+      [72.5, -11.5, 1.28, 'pine'],
+      [78.0, 11.8, 1.22, 'blossom'],
+      // Outskirts of Oakhaven Market Square
+      [105.5, 12.2, 1.28, 'broad'],
+      [106.5, -7.8, 1.35, 'pine'],
+      [85.5, -9.8, 1.2, 'blossom'],
+      [90.5, 18.8, 1.24, 'broad'],
+      // Along the winding west workshop road
+      [-26.0, 19.5, 1.22, 'broad'],
+      [-42.0, -5.8, 1.25, 'pine'],
+      [-55.0, 10.5, 1.24, 'blossom'],
+      [-68.0, -16.5, 1.28, 'pine'],
+      // Outskirts of Barnaby's Timber Workshop
+      [-98.5, 2.5, 1.32, 'pine'],
+      [-100.5, -18.5, 1.32, 'pine'],
+      [-78.5, -22.5, 1.22, 'broad'],
+      // Along the north Heart-Tree trails
+      [28.5, -36.0, 1.24, 'blossom'],
+      [-24.5, -44.0, 1.26, 'pine'],
+      [22.5, -68.0, 1.22, 'broad'],
+      [-20.5, -78.0, 1.28, 'pine'],
+      // Heart-Tree sanctuary northern grove framing the clearing
+      [-21.5, -97.0, 1.28, 'pine'],
+      [-19.8, -111.2, 1.34, 'broad'],
+      [17.4, -97.5, 1.26, 'blossom'],
+      [16.8, -112.5, 1.32, 'pine'],
+      [-12.8, -116.5, 1.3, 'blossom'],
+      [12.2, -117.0, 1.28, 'broad'],
     ];
     for (const [ax, az, sc, kind] of accents) {
       pushTree(ax, az, sc, kind, false);
@@ -2535,22 +2728,22 @@ export class TerrainAndProps {
     // 2. Spaced-out natural GROVES clustered along outer valley borders & rolling hills
     const groveCenters: Array<[number, number, number, 'pine' | 'broad' | 'blossom']> = [
       // North-west hills
-      [-56, -54, 14, 'pine'],
-      [-34, -68, 12, 'broad'],
+      [-96, -108, 18, 'pine'],
+      [-54, -124, 16, 'broad'],
       // North-east hills
-      [34, -66, 13, 'pine'],
-      [56, -48, 14, 'broad'],
-      [48, -32, 11, 'blossom'],
+      [54, -124, 18, 'pine'],
+      [96, -92, 18, 'broad'],
+      [82, -58, 14, 'blossom'],
       // East border behind Market
-      [68, -12, 15, 'pine'],
-      [66, 16, 14, 'broad'],
+      [126, -18, 18, 'pine'],
+      [124, 24, 18, 'broad'],
       // West border behind Workshop
-      [-68, -18, 15, 'pine'],
-      [-66, 12, 14, 'broad'],
-      // Far south sunlit rolling rim (spaced low clusters so southern views stay airy)
-      [-36, 34, 12, 'broad'],
-      [32, 34, 12, 'blossom'],
-      [2, 38, 11, 'broad'],
+      [-126, -24, 18, 'pine'],
+      [-124, 18, 18, 'broad'],
+      // Far south sunlit rolling rim
+      [-64, 58, 16, 'broad'],
+      [58, 56, 16, 'blossom'],
+      [4, 62, 14, 'broad'],
     ];
 
     for (const [gx, gz, radius, domKind] of groveCenters) {
@@ -2562,10 +2755,10 @@ export class TerrainAndProps {
         const z = gz + Math.sin(ang) * r;
         // Never intrude deep into central flat meadows
         if (
-          x > WORLD_BOUNDS.minX + 6 &&
-          x < WORLD_BOUNDS.maxX - 6 &&
-          z > WORLD_BOUNDS.minZ + 8 &&
-          z < WORLD_BOUNDS.maxZ - 8
+          x > WORLD_BOUNDS.minX + 8 &&
+          x < WORLD_BOUNDS.maxX - 8 &&
+          z > WORLD_BOUNDS.minZ + 10 &&
+          z < WORLD_BOUNDS.maxZ - 10
         ) {
           continue;
         }
@@ -2654,6 +2847,20 @@ export class TerrainAndProps {
     addPuffyTrees(broadMats, this.broadleafMat);
     addPuffyTrees(blossomMats, this.blossomMat);
 
+    // Single InstancedMesh of dark soft radial blob-shadow planes under every tree
+    if (treeShadowMats.length > 0) {
+      const shadowInst = new THREE.InstancedMesh(
+        new THREE.PlaneGeometry(1, 1),
+        getBlobShadowMaterial(),
+        treeShadowMats.length
+      );
+      for (let i = 0; i < treeShadowMats.length; i++) {
+        shadowInst.setMatrixAt(i, treeShadowMats[i]);
+      }
+      shadowInst.instanceMatrix.needsUpdate = true;
+      this.group.add(shadowInst);
+    }
+
     if (boulderMats.length > 0) {
       const boulderMat = createToonMaterial({
         color: '#a3a89b',
@@ -2664,7 +2871,7 @@ export class TerrainAndProps {
         boulderMat,
         boulderMats.length
       );
-      boulders.receiveShadow = true;
+      boulders.receiveShadow = false;
       for (let i = 0; i < boulderMats.length; i++) {
         boulders.setMatrixAt(i, boulderMats[i]);
       }
@@ -2900,12 +3107,12 @@ export class TerrainAndProps {
     if (isRain) this.fogColorScratch.lerp(this.rainFogTint, 0.56);
     this.grassMat.uniforms.uFogColor.value.copy(this.fogColorScratch);
     this.grassMat.uniforms.uFogDensity.value = isRain
-      ? 0.0115
+      ? 0.0095
       : phase === 'sunset'
-      ? 0.0068
+      ? 0.0054
       : phase === 'golden'
-      ? 0.0058
-      : 0.0052;
+      ? 0.0044
+      : 0.0040;
     this.grassMat.uniforms.uLightMult.value =
       THREE.MathUtils.lerp(1.0, 0.54, nightGlow) * (isRain ? 0.85 : 1.0);
 
@@ -2958,8 +3165,11 @@ export class TerrainAndProps {
       this.refs.lanternHalos[i].opacity = glowAmt * 0.72 * flicker;
     }
     for (let i = 0; i < this.refs.zoneLights.length; i++) {
-      this.refs.zoneLights[i].intensity =
-        glowAmt * 4.2 * (0.94 + Math.sin(elapsed * 3.1 + i * 1.7) * 0.06);
+      const pl = this.refs.zoneLights[i];
+      pl.visible = glowAmt > 0.01;
+      if (pl.visible) {
+        pl.intensity = glowAmt * 4.2 * (0.94 + Math.sin(elapsed * 3.1 + i * 1.7) * 0.06);
+      }
     }
 
     for (let i = 0; i < this.refs.windowGlowMats.length; i++) {
@@ -2993,12 +3203,12 @@ export class TerrainAndProps {
       const s = this.smokePuffs[i];
       const p = (elapsed * s.speed + s.offset) % 1;
       s.mesh.position.set(
-        s.baseX + Math.sin(p * 5 + s.offset * 6) * 0.32 + p * s.driftX,
+        s.baseX + Math.sin(p * 5 + s.offset * 6) * 0.36 + p * s.driftX,
         s.baseY + p * s.rise,
-        s.baseZ + p * 0.24
+        s.baseZ + p * 0.28
       );
-      s.mesh.scale.setScalar(0.55 + p * 1.55);
-      (s.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - p) * 0.36;
+      s.mesh.scale.setScalar(0.65 + p * 1.75);
+      (s.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - p) * 0.48;
     }
 
     for (let i = 0; i < this.bees.length; i++) {

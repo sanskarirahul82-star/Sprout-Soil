@@ -30,6 +30,7 @@ import {
   seasonLabel,
 } from './systems/state';
 import type { GameState, VillagerId, ZoneId } from './systems/types';
+import type { MiniGameResult } from './ui/miniGames';
 import { UiManager } from './ui/uiManager';
 import { SceneManager, type WorldTapTarget } from './world/SceneManager';
 import type { InteractTarget } from './world/interactionSystem';
@@ -133,6 +134,9 @@ let footstepCount = 0;
 let currentInteractTarget: InteractTarget | null = null;
 let lastInteractId = '';
 let lastInteractSig = '';
+let isHarvesting = false;
+let lastMeasuredFps = 60;
+let lastRafHudSig = '';
 const initialZone = getZoneAt(sceneManager.getPlayerPosition().x, sceneManager.getPlayerPosition().z);
 let lastZoneId: ZoneId | null = initialZone?.id ?? null;
 let currentZoneName: string | null = initialZone?.name ?? null;
@@ -533,6 +537,9 @@ const ui = new UiManager(uiRoot, {
     audio.setSettings(state.settings.musicEnabled, state.settings.sfxEnabled);
     setHapticsEnabled(state.settings.hapticsEnabled);
     sceneManager.setQuality(state.settings.highQuality);
+    if (key === 'showFps') {
+      ui.setFps(lastMeasuredFps, state.settings.showFps);
+    }
     audio.playClick();
     saveGame(state);
     renderUi();
@@ -640,6 +647,9 @@ const ui = new UiManager(uiRoot, {
   },
   onInteract: () => {
     handleInteract(currentInteractTarget);
+  },
+  onCompleteMiniGame: (result) => {
+    completeBedMiniGame(result);
   },
   onToggleCompost: () => {
     toggleCompostMode();
@@ -829,7 +839,8 @@ function handleWorldTap(target: WorldTapTarget): void {
   }
 }
 
-function interactWithBed(bedId: number): void {
+function interactWithBed(bedId: number, fromMiniGame = false): void {
+  if (isHarvesting || (!fromMiniGame && ui.isMiniGameActive())) return;
   const bed = state.beds[bedId];
   if (!bed) return;
   const worldPos = sceneManager.getBedWorldPos(bed.id);
@@ -940,6 +951,62 @@ function interactWithBed(bedId: number): void {
   renderUi();
 }
 
+function completeBedMiniGame(result: MiniGameResult): void {
+  const bed = state.beds[result.bedId];
+  if (!bed) return;
+
+  if (result.kind === 'harvest') {
+    // Atomic double-harvest guard: only grant reward & bonus if bed is still ready with a crop
+    if (isHarvesting || bed.state !== 'ready' || !bed.cropId) return;
+    const harvested = harvestBed(bed.id, {
+      bonusCoins: result.bonusCoins,
+      fertilityBoost: result.fertilityBoost,
+    });
+    if (!harvested) return;
+    saveGame(state);
+    sceneManager.syncState(state);
+    renderUi();
+    if (result.grade === 'perfect' && result.bonusCoins) {
+      ui.showToast(`Perfect Harvest! +${result.bonusCoins}c bonus & quality!`, 3000);
+    } else if (result.grade === 'good' && result.bonusCoins) {
+      ui.showToast(`Fresh Pull! +${result.bonusCoins}c bonus!`, 2600);
+    }
+    return;
+  }
+
+  if (result.kind === 'water') {
+    if (bed.state === 'locked' || bed.state === 'overgrown') return;
+    if (result.growthBoost && bed.state === 'growing') {
+      bed.growthProgress = Math.min(0.99, bed.growthProgress + result.growthBoost);
+    }
+    if (result.fertilityBoost) {
+      bed.fertility = Math.min(1, bed.fertility + result.fertilityBoost);
+    }
+    interactWithBed(bed.id, true);
+    if (result.grade === 'perfect') {
+      ui.showToast('Perfect Pour! +16% growth boost!', 2800);
+    } else if (result.grade === 'good') {
+      ui.showToast('Nice Pour! +6% growth boost!', 2400);
+    }
+    return;
+  }
+
+  // 'till' (weeding or tilling)
+  if (bed.state !== 'overgrown' && bed.state !== 'untilled') return;
+  if (result.fertilityBoost) {
+    bed.fertility = Math.min(1, bed.fertility + result.fertilityBoost);
+  }
+  if (result.bonusCoins && result.bonusCoins > 0) {
+    state.coins += result.bonusCoins;
+    state.stats.totalCoinsEarned += result.bonusCoins;
+    state.stats.lifetimeCoinsEarned += result.bonusCoins;
+  }
+  interactWithBed(bed.id, true);
+  if (result.grade === 'perfect') {
+    ui.showToast('Swift Prep! +5c & richer soil!', 2600);
+  }
+}
+
 function waterBedWithTier(bedId: number): void {
   const origin = state.beds[bedId];
   if (!origin) return;
@@ -963,52 +1030,79 @@ function waterBedWithTier(bedId: number): void {
   void hapticTap();
 }
 
-function harvestBed(bedId: number): void {
+function harvestBed(
+  bedId: number,
+  extra?: { bonusCoins?: number; fertilityBoost?: number }
+): boolean {
+  if (isHarvesting) return false;
   const bed = state.beds[bedId];
-  if (!bed || !bed.cropId) return;
+  if (!bed || bed.state !== 'ready' || !bed.cropId) return false;
   const crop = getCrop(bed.cropId);
-  if (!crop) return;
-  const worldPos = sceneManager.getBedWorldPos(bed.id);
+  if (!crop) return false;
 
-  // Bonus yield from rich compost fertility & beehives
-  const bonus = (bed.fertility >= 0.5 ? 1 : 0) + (state.beehives > 0 && Math.random() < 0.25 * state.beehives ? 1 : 0);
-  const qty = 1 + bonus;
+  isHarvesting = true;
+  try {
+    const worldPos = sceneManager.getBedWorldPos(bed.id);
+    const fertilityBefore = Math.min(1, bed.fertility + (extra?.fertilityBoost ?? 0));
+    const snapshotBed = { ...bed, cropId: crop.id, fertility: fertilityBefore };
 
-  state.harvested[crop.id] = (state.harvested[crop.id] ?? 0) + qty;
-  state.stats.totalHarvests += qty;
-  state.stats.cropsHarvestedById[crop.id] = (state.stats.cropsHarvestedById[crop.id] ?? 0) + qty;
+    // Immediately reset the plot the exact moment the harvest reward is granted
+    bed.cropId = null;
+    bed.growthProgress = 0;
+    bed.moisture = 0;
+    bed.state = 'tilled';
+    bed.fertility = Math.max(0, fertilityBefore - 0.25);
 
-  // Roll adjacent-bed hybrid cross-pollination!
-  const pollination = rollHybridPollination(bed, state.beds, state.villagers.mei.hearts, state.beehives);
-  if (pollination) {
-    const hId = pollination.hybridCropId;
-    const isNew = !state.discoveredCrops.includes(hId);
-    state.seeds[hId] = (state.seeds[hId] ?? 0) + 1;
-    bed.crossSparkTimer = 2.6;
-    state.beds[pollination.partnerBedId].crossSparkTimer = 2.6;
-    sceneManager.particles.emitHybridMagic(worldPos);
-    audio.playHybrid();
-    void hapticSparkle();
-    if (isNew) {
-      state.discoveredCrops.push(hId);
-      state.stats.hybridsDiscovered += 1;
-      ui.showToast(`NEW HYBRID DISCOVERED: ${getCrop(hId)?.name ?? hId} Seed!`, 4000);
-    } else {
-      ui.showToast(`Cross-pollinated ${getCrop(hId)?.name ?? hId} seed!`, 3200);
+    // Bonus yield from rich compost fertility & beehives
+    const bonus =
+      (fertilityBefore >= 0.5 ? 1 : 0) +
+      (state.beehives > 0 && Math.random() < 0.25 * state.beehives ? 1 : 0);
+    const qty = 1 + bonus;
+
+    state.harvested[crop.id] = (state.harvested[crop.id] ?? 0) + qty;
+    state.stats.totalHarvests += qty;
+    state.stats.cropsHarvestedById[crop.id] = (state.stats.cropsHarvestedById[crop.id] ?? 0) + qty;
+
+    if (extra?.bonusCoins && extra.bonusCoins > 0) {
+      state.coins += extra.bonusCoins;
+      state.stats.totalCoinsEarned += extra.bonusCoins;
+      state.stats.lifetimeCoinsEarned += extra.bonusCoins;
     }
-  } else {
-    const hex = parseInt(crop.accentColor.replace('#', ''), 16) || 0xffd166;
-    sceneManager.particles.emitHarvestBurst(worldPos, hex);
-    audio.playHarvest();
-    void hapticHarvest();
-    ui.showToast(`Harvested ${qty}× ${crop.name}!`);
-  }
 
-  // Return bed to tilled state ready for next seed (keeps slight residual fertility)
-  bed.cropId = null;
-  bed.growthProgress = 0;
-  bed.state = 'tilled';
-  bed.fertility = Math.max(0, bed.fertility - 0.25);
+    // Roll adjacent-bed hybrid cross-pollination using the pre-reset snapshot
+    const pollination = rollHybridPollination(
+      snapshotBed,
+      state.beds,
+      state.villagers.mei.hearts,
+      state.beehives
+    );
+    if (pollination) {
+      const hId = pollination.hybridCropId;
+      const isNew = !state.discoveredCrops.includes(hId);
+      state.seeds[hId] = (state.seeds[hId] ?? 0) + 1;
+      bed.crossSparkTimer = 2.6;
+      state.beds[pollination.partnerBedId].crossSparkTimer = 2.6;
+      sceneManager.particles.emitHybridMagic(worldPos);
+      audio.playHybrid();
+      void hapticSparkle();
+      if (isNew) {
+        state.discoveredCrops.push(hId);
+        state.stats.hybridsDiscovered += 1;
+        ui.showToast(`NEW HYBRID DISCOVERED: ${getCrop(hId)?.name ?? hId} Seed!`, 4000);
+      } else {
+        ui.showToast(`Cross-pollinated ${getCrop(hId)?.name ?? hId} seed!`, 3200);
+      }
+    } else {
+      const hex = parseInt(crop.accentColor.replace('#', ''), 16) || 0xffd166;
+      sceneManager.particles.emitHarvestBurst(worldPos, hex);
+      audio.playHarvest();
+      void hapticHarvest();
+      ui.showToast(`Harvested ${qty}× ${crop.name}!`);
+    }
+    return true;
+  } finally {
+    isHarvesting = false;
+  }
 }
 
 // 6. Desktop Keyboard Controls & Touch Hint Detection
@@ -1163,7 +1257,21 @@ document.addEventListener('visibilitychange', () => {
 let prevTime = performance.now();
 let elapsed = 0;
 let autoSaveTimer = 0;
-let hudSyncTimer = 0;
+let sceneSyncTimer = 0;
+let fpsFrames = 0;
+let fpsAccumSec = 0;
+
+function computeRafHudSig(): string {
+  const timeBucket = Math.round(((6 + Math.max(0, Math.min(0.999, state.timeOfDay)) * 17) * 60) / 10);
+  let readyCount = 0;
+  let dryCount = 0;
+  for (let i = 0; i < state.beds.length; i++) {
+    const b = state.beds[i];
+    if (b.state === 'ready') readyCount++;
+    else if (b.state === 'growing' && b.moisture < 0.7) dryCount++;
+  }
+  return `${state.coins}|${state.heirloomSeeds}|${state.year}|${state.season}|${state.dayInSeason}|${timeBucket}|${state.weather}|${currentZoneName ?? ''}|${readyCount}|${dryCount}|${state.stats.totalHarvests}|${state.storyFlags.heart_tree_seen ? 1 : 0}`;
+}
 
 function updatePlayerMovement(dt: number): void {
   const canMove = state.started && !story.isActive() && !ui.isSheetOpen();
@@ -1319,8 +1427,12 @@ function animate(now: number): void {
   audio.setAtmosphere(getTimePhase(state.timeOfDay), state.weather);
   audio.update(dt);
 
-  // Sync 3D beds & world props and render frame
-  sceneManager.syncState(state);
+  // Sync 3D beds & world props gently (immediate sync still runs on every user mutation)
+  sceneSyncTimer += dt;
+  if (sceneSyncTimer >= 0.25 || events.cropsBecameReady.length > 0 || events.newDay || events.newSeason) {
+    sceneSyncTimer = 0;
+    sceneManager.syncState(state);
+  }
   const didFootstep = sceneManager.renderFrame(
     dt,
     elapsed,
@@ -1329,6 +1441,18 @@ function animate(now: number): void {
     SPRINT_SPEED,
     currentInteractTarget
   );
+
+  // Sample FPS and only touch DOM twice per second when enabled in Settings
+  fpsFrames += 1;
+  fpsAccumSec += dt;
+  if (fpsAccumSec >= 0.5) {
+    lastMeasuredFps = fpsFrames / fpsAccumSec;
+    fpsFrames = 0;
+    fpsAccumSec = 0;
+    if (state.settings.showFps) {
+      ui.setFps(lastMeasuredFps, true);
+    }
+  }
 
   // Footstep SFX + gentle dust puffs when walking
   if (didFootstep && currentSpeed > 0.8 && state.started && !story.isActive() && !ui.isSheetOpen()) {
@@ -1339,15 +1463,16 @@ function animate(now: number): void {
     }
   }
 
-  // Refresh UI on target change or throttled ~4x/sec while actively exploring (never reset open sheet scroll)
-  hudSyncTimer += dt;
-  if (
-    targetChanged ||
-    events.cropsBecameReady.length > 0 ||
-    (hudSyncTimer >= 0.25 && state.started && !story.isActive() && !ui.isSheetOpen())
-  ) {
-    if (hudSyncTimer >= 0.25) hudSyncTimer = 0;
+  // Refresh HUD DOM ONLY when coins, time bucket, weather, zone, objective, or target actually changes
+  if (targetChanged || events.cropsBecameReady.length > 0) {
+    lastRafHudSig = computeRafHudSig();
     ui.renderAll(state, otaUpdater.snapshot, currentInteractTarget, currentZoneName);
+  } else if (state.started && !story.isActive() && !ui.isSheetOpen()) {
+    const nextSig = computeRafHudSig();
+    if (nextSig !== lastRafHudSig) {
+      lastRafHudSig = nextSig;
+      ui.renderAll(state, otaUpdater.snapshot, currentInteractTarget, currentZoneName);
+    }
   }
 
   // Periodic auto-save every 6s
