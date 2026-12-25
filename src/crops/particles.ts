@@ -26,6 +26,7 @@ export class ParticleSystem {
   private readonly sphereGeo = new THREE.SphereGeometry(0.06, 6, 5);
   private readonly boxGeo = new THREE.BoxGeometry(0.075, 0.055, 0.075);
   private readonly tmpOrigin = new THREE.Vector3();
+  private searchCursor = 0;
 
   constructor(maxParticles = 200) {
     this.group.name = 'particles';
@@ -67,7 +68,16 @@ export class ParticleSystem {
     scaleStart: number,
     scaleEnd: number
   ): void {
-    const item = this.pool.find((p) => !p.active);
+    const len = this.pool.length;
+    let item: ParticleItem | null = null;
+    for (let i = 0; i < len; i++) {
+      const idx = (this.searchCursor + i) % len;
+      if (!this.pool[idx].active) {
+        item = this.pool[idx];
+        this.searchCursor = (idx + 1) % len;
+        break;
+      }
+    }
     if (!item) return;
     item.active = true;
     item.mesh.visible = true;

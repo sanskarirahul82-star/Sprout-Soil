@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { SeasonId, TimePhase, WeatherType } from '../systems/types';
 import { createFlatToonMaterial } from './toonMaterials';
 import {
+  EAST_BRIDGE_RECT,
   HEART_TREE_INTERACT_POS,
   MARKET_PLAZA_CENTER,
   PLAYER_SPAWN,
@@ -36,74 +37,74 @@ interface Palette {
 
 const PALETTES: Record<TimePhase, Palette> = {
   morning: {
-    zenith: new THREE.Color('#57a0e6'),
-    horizon: new THREE.Color('#fff1d4'),
-    fog: new THREE.Color('#dceee2'),
-    fogDensity: 0.0086,
-    sunColor: new THREE.Color('#fff4d4'),
-    sunIntensity: 2.3,
+    zenith: new THREE.Color('#4d9be6'),
+    horizon: new THREE.Color('#fff4db'),
+    fog: new THREE.Color('#dfeee4'),
+    fogDensity: 0.0052,
+    sunColor: new THREE.Color('#fff5d6'),
+    sunIntensity: 2.35,
     sunGlowColor: new THREE.Color('#ffeab0'),
-    sunGlowStrength: 0.42,
+    sunGlowStrength: 0.45,
     rimColor: new THREE.Color('#ffdca3'),
-    rimIntensity: 0.52,
-    hemiSky: new THREE.Color('#b8e0ff'),
-    hemiGround: new THREE.Color('#6f8e52'),
-    hemiIntensity: 1.08,
-    cloudTint: new THREE.Color('#fffaf0'),
+    rimIntensity: 0.56,
+    hemiSky: new THREE.Color('#bce4ff'),
+    hemiGround: new THREE.Color('#7c9c59'),
+    hemiIntensity: 1.16,
+    cloudTint: new THREE.Color('#fffcf4'),
     stars: 0,
     nightGlow: 0,
   },
   golden: {
-    zenith: new THREE.Color('#457dc2'),
-    horizon: new THREE.Color('#ffd091'),
-    fog: new THREE.Color('#f0d4a8'),
-    fogDensity: 0.0096,
-    sunColor: new THREE.Color('#ffc773'),
+    zenith: new THREE.Color('#447fc4'),
+    horizon: new THREE.Color('#ffd498'),
+    fog: new THREE.Color('#f0d8b2'),
+    fogDensity: 0.0058,
+    sunColor: new THREE.Color('#ffca78'),
     sunIntensity: 2.55,
-    sunGlowColor: new THREE.Color('#ffbe63'),
+    sunGlowColor: new THREE.Color('#ffbf69'),
     sunGlowStrength: 0.72,
-    rimColor: new THREE.Color('#ffb96b'),
-    rimIntensity: 0.76,
-    hemiSky: new THREE.Color('#ffe0ab'),
-    hemiGround: new THREE.Color('#7a6942'),
-    hemiIntensity: 0.96,
-    cloudTint: new THREE.Color('#ffebd0'),
-    stars: 0.06,
-    nightGlow: 0.22,
+    rimColor: new THREE.Color('#ffbd73'),
+    rimIntensity: 0.78,
+    hemiSky: new THREE.Color('#ffe2b0'),
+    hemiGround: new THREE.Color('#807046'),
+    hemiIntensity: 1.02,
+    cloudTint: new THREE.Color('#ffefd6'),
+    stars: 0.05,
+    nightGlow: 0.2,
   },
   sunset: {
     zenith: new THREE.Color('#423d7a'),
-    horizon: new THREE.Color('#ff8e68'),
-    fog: new THREE.Color('#d19082'),
-    fogDensity: 0.0106,
-    sunColor: new THREE.Color('#ff8861'),
-    sunIntensity: 1.65,
-    sunGlowColor: new THREE.Color('#ff7b54'),
+    horizon: new THREE.Color('#ff926e'),
+    fog: new THREE.Color('#d49587'),
+    fogDensity: 0.0068,
+    sunColor: new THREE.Color('#ff8c66'),
+    sunIntensity: 1.7,
+    sunGlowColor: new THREE.Color('#ff7f59'),
     sunGlowStrength: 0.82,
-    rimColor: new THREE.Color('#ff9d75'),
-    rimIntensity: 0.62,
-    hemiSky: new THREE.Color('#f0a297'),
-    hemiGround: new THREE.Color('#4d414c'),
-    hemiIntensity: 0.74,
-    cloudTint: new THREE.Color('#ffc0a8'),
-    stars: 0.48,
-    nightGlow: 0.84,
+    rimColor: new THREE.Color('#ffa07a'),
+    rimIntensity: 0.64,
+    hemiSky: new THREE.Color('#f0a69b'),
+    hemiGround: new THREE.Color('#524652'),
+    hemiIntensity: 0.78,
+    cloudTint: new THREE.Color('#ffc6b0'),
+    stars: 0.45,
+    nightGlow: 0.82,
   },
   night: {
     zenith: new THREE.Color('#10193b'),
-    horizon: new THREE.Color('#27396e'),
-    fog: new THREE.Color('#1e2c54'),
-    fogDensity: 0.0095,
+    horizon: new THREE.Color('#293c73'),
+    fog: new THREE.Color('#1f2f59'),
+    fogDensity: 0.0064,
     sunColor: new THREE.Color('#a8c4ff'),
-    sunIntensity: 0.78,
+    sunIntensity: 0.82,
     sunGlowColor: new THREE.Color('#7ca3f5'),
     sunGlowStrength: 0.28,
     rimColor: new THREE.Color('#7fa8ff'),
-    rimIntensity: 0.46,
-    hemiSky: new THREE.Color('#4863ab'),
-    hemiGround: new THREE.Color('#1e2a33'),
-    hemiIntensity: 0.62,
-    cloudTint: new THREE.Color('#4f6294'),
+    rimIntensity: 0.48,
+    hemiSky: new THREE.Color('#4c68b2'),
+    hemiGround: new THREE.Color('#22303a'),
+    hemiIntensity: 0.65,
+    cloudTint: new THREE.Color('#526799'),
     stars: 1.0,
     nightGlow: 1.0,
   },
@@ -157,10 +158,33 @@ interface Butterfly {
   group: THREE.Group;
   leftWing: THREE.Mesh;
   rightWing: THREE.Mesh;
-  center: THREE.Vector3;
+  centerX: number;
+  centerY: number;
+  centerZ: number;
   radius: number;
   speed: number;
   phase: number;
+  prevX: number;
+  prevZ: number;
+}
+
+interface BirdFlock {
+  centerX: number;
+  centerZ: number;
+  altitude: number;
+  orbitRx: number;
+  orbitRz: number;
+  speed: number;
+  phase: number;
+  birds: {
+    group: THREE.Group;
+    leftWing: THREE.Mesh;
+    rightWing: THREE.Mesh;
+    ox: number;
+    oy: number;
+    oz: number;
+    flapOffset: number;
+  }[];
 }
 
 interface CloudInfo {
@@ -170,12 +194,13 @@ interface CloudInfo {
   baseZ: number;
 }
 
-const SHADOW_FRUSTUM_HALF = 24;
-const SKY_RADIUS = 185;
-const RAIN_SPAN_XZ = 36;
-const RAIN_HEIGHT = 20;
+const SHADOW_FRUSTUM_HALF = 22;
+const SKY_RADIUS = 240;
+const RAIN_SPAN_XZ = 32;
+const RAIN_HEIGHT = 18;
 const MOTE_SPAN_XZ = 28;
 const FLY_SPAN_XZ = 30;
+const CLOUD_WRAP_X = 128;
 
 export class SkyWeatherSystem {
   public readonly group = new THREE.Group();
@@ -200,6 +225,7 @@ export class SkyWeatherSystem {
   private readonly fireflies: THREE.Points;
   private readonly fireflyBase: Float32Array;
   private readonly butterflies: Butterfly[] = [];
+  private readonly birdFlocks: BirdFlock[] = [];
   private readonly sunDisc: THREE.Mesh;
   private readonly sunHalo: THREE.Sprite;
   private readonly moonDisc: THREE.Mesh;
@@ -215,20 +241,23 @@ export class SkyWeatherSystem {
   private readonly tmpVec = new THREE.Vector3();
   private shadowMapSize: number;
 
+  private readonly geometries: THREE.BufferGeometry[] = [];
+  private readonly materials: THREE.Material[] = [];
+
   private readonly blended: Palette = {
     zenith: new THREE.Color(),
     horizon: new THREE.Color(),
     fog: new THREE.Color(),
-    fogDensity: 0.009,
+    fogDensity: 0.0052,
     sunColor: new THREE.Color(),
-    sunIntensity: 2.3,
+    sunIntensity: 2.35,
     sunGlowColor: new THREE.Color(),
-    sunGlowStrength: 0.42,
+    sunGlowStrength: 0.45,
     rimColor: new THREE.Color(),
-    rimIntensity: 0.55,
+    rimIntensity: 0.56,
     hemiSky: new THREE.Color(),
     hemiGround: new THREE.Color(),
-    hemiIntensity: 1.0,
+    hemiIntensity: 1.16,
     cloudTint: new THREE.Color(),
     stars: 0,
     nightGlow: 0,
@@ -240,111 +269,124 @@ export class SkyWeatherSystem {
 
   constructor(scene: THREE.Scene, shadowMapSize = 1024) {
     this.group.name = 'sky_weather';
-    this.shadowMapSize = shadowMapSize;
+    this.shadowMapSize = Math.min(1024, shadowMapSize);
 
-    // Atmospheric golden-hour / valley FogExp2 — clear enough that the Heart-Tree stays visible
-    this.fogRef = new THREE.FogExp2('#dceee2', 0.0088);
+    const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
+      this.geometries.push(g);
+      return g;
+    };
+    const trackMat = <T extends THREE.Material>(m: T): T => {
+      this.materials.push(m);
+      return m;
+    };
+
+    // Light, open pastoral FogExp2 so distant landmarks stay bright and readable
+    this.fogRef = new THREE.FogExp2('#dfeee4', 0.0052);
     scene.fog = this.fogRef;
 
     this.dotTex = makeSoftDotTexture('rgba(255,255,255,1)', 'rgba(255,255,255,0.62)');
     this.haloTex = makeSoftDotTexture('rgba(255,252,235,0.85)', 'rgba(255,220,165,0.28)');
 
-    // Expanded cel-shaded atmospheric Sky Dome (radius 185m, fits camera.far = 260)
-    this.skyMat = new THREE.ShaderMaterial({
-      side: THREE.BackSide,
-      depthWrite: false,
-      fog: false,
-      uniforms: {
-        uZenith: { value: PALETTES.morning.zenith.clone() },
-        uHorizon: { value: PALETTES.morning.horizon.clone() },
-        uSunDir: { value: new THREE.Vector3(0.4, 0.35, -0.85).normalize() },
-        uSunGlowColor: { value: PALETTES.morning.sunGlowColor.clone() },
-        uSunGlowStrength: { value: PALETTES.morning.sunGlowStrength },
-      },
-      vertexShader: /* glsl */ `
-        varying vec3 vDir;
-        void main() {
-          vDir = normalize(position);
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-        }
-      `,
-      fragmentShader: /* glsl */ `
-        uniform vec3 uZenith;
-        uniform vec3 uHorizon;
-        uniform vec3 uSunDir;
-        uniform vec3 uSunGlowColor;
-        uniform float uSunGlowStrength;
-        varying vec3 vDir;
-        void main() {
-          vec3 d = normalize(vDir);
-          float h = clamp(d.y, 0.0, 1.0);
-          vec3 col = mix(uHorizon, uZenith, pow(h, 0.58));
-          // Painterly low-horizon mist band
-          float band = smoothstep(0.28, 0.0, h) * 0.14;
-          col = mix(col, uHorizon, band);
-          // Warm atmospheric sun scatter halo
-          float sunAmt = max(dot(d, normalize(uSunDir)), 0.0);
-          float wideGlow = pow(sunAmt, 5.0) * 0.42;
-          float tightGlow = pow(sunAmt, 28.0) * 0.65;
-          col += uSunGlowColor * (wideGlow + tightGlow) * uSunGlowStrength;
-          gl_FragColor = vec4(col, 1.0);
-        }
-      `,
-    });
-    this.skyDome = new THREE.Mesh(new THREE.SphereGeometry(SKY_RADIUS, 28, 18), this.skyMat);
+    // Expanded atmospheric Sky Dome (radius 240m, fits camera.far = 340)
+    this.skyMat = trackMat(
+      new THREE.ShaderMaterial({
+        side: THREE.BackSide,
+        depthWrite: false,
+        fog: false,
+        uniforms: {
+          uZenith: { value: PALETTES.morning.zenith.clone() },
+          uHorizon: { value: PALETTES.morning.horizon.clone() },
+          uSunDir: { value: new THREE.Vector3(0.4, 0.35, -0.85).normalize() },
+          uSunGlowColor: { value: PALETTES.morning.sunGlowColor.clone() },
+          uSunGlowStrength: { value: PALETTES.morning.sunGlowStrength },
+        },
+        vertexShader: /* glsl */ `
+          varying vec3 vDir;
+          void main() {
+            vDir = normalize(position);
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: /* glsl */ `
+          uniform vec3 uZenith;
+          uniform vec3 uHorizon;
+          uniform vec3 uSunDir;
+          uniform vec3 uSunGlowColor;
+          uniform float uSunGlowStrength;
+          varying vec3 vDir;
+          void main() {
+            vec3 d = normalize(vDir);
+            float h = clamp(d.y, 0.0, 1.0);
+            vec3 col = mix(uHorizon, uZenith, pow(h, 0.56));
+            float band = smoothstep(0.28, 0.0, h) * 0.16;
+            col = mix(col, uHorizon, band);
+            float sunAmt = max(dot(d, normalize(uSunDir)), 0.0);
+            float wideGlow = pow(sunAmt, 5.0) * 0.42;
+            float tightGlow = pow(sunAmt, 28.0) * 0.65;
+            col += uSunGlowColor * (wideGlow + tightGlow) * uSunGlowStrength;
+            gl_FragColor = vec4(col, 1.0);
+          }
+        `,
+      })
+    );
+    this.skyDome = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(SKY_RADIUS, 24, 16)), this.skyMat);
     this.skyDome.frustumCulled = false;
     this.group.add(this.skyDome);
 
     // Sun & Moon discs with soft glowing halos
     this.sunDisc = new THREE.Mesh(
-      new THREE.SphereGeometry(5.2, 16, 12),
-      new THREE.MeshBasicMaterial({ color: 0xfff0b8, fog: false })
+      trackGeo(new THREE.SphereGeometry(6.8, 14, 10)),
+      trackMat(new THREE.MeshBasicMaterial({ color: 0xfff0b8, fog: false }))
     );
     this.sunHalo = new THREE.Sprite(
-      new THREE.SpriteMaterial({
-        map: this.haloTex,
-        color: 0xffd58a,
-        transparent: true,
-        opacity: 0.72,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-        fog: false,
-      })
+      trackMat(
+        new THREE.SpriteMaterial({
+          map: this.haloTex,
+          color: 0xffd58a,
+          transparent: true,
+          opacity: 0.72,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          fog: false,
+        })
+      )
     );
-    this.sunHalo.scale.setScalar(34);
+    this.sunHalo.scale.setScalar(42);
     this.sunDisc.add(this.sunHalo);
     this.group.add(this.sunDisc);
 
     this.moonDisc = new THREE.Mesh(
-      new THREE.SphereGeometry(3.8, 16, 12),
-      new THREE.MeshBasicMaterial({ color: 0xebf1ff, fog: false })
+      trackGeo(new THREE.SphereGeometry(4.8, 14, 10)),
+      trackMat(new THREE.MeshBasicMaterial({ color: 0xebf1ff, fog: false }))
     );
     this.moonHalo = new THREE.Sprite(
-      new THREE.SpriteMaterial({
-        map: this.haloTex,
-        color: 0x99b8ff,
-        transparent: true,
-        opacity: 0.42,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-        fog: false,
-      })
+      trackMat(
+        new THREE.SpriteMaterial({
+          map: this.haloTex,
+          color: 0x99b8ff,
+          transparent: true,
+          opacity: 0.42,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          fog: false,
+        })
+      )
     );
-    this.moonHalo.scale.setScalar(22);
+    this.moonHalo.scale.setScalar(28);
     this.moonDisc.add(this.moonHalo);
     this.group.add(this.moonDisc);
 
     // Hemisphere ambient sky/ground fill
-    this.hemiLight = new THREE.HemisphereLight('#b8e0ff', '#6f8e52', 1.08);
+    this.hemiLight = new THREE.HemisphereLight('#bce4ff', '#7c9c59', 1.16);
     this.group.add(this.hemiLight);
 
-    // Primary shadow-casting directional sun light tracking Rowan with texel snapping
-    this.sunLight = new THREE.DirectionalLight('#fff4d4', 2.3);
+    // Primary shadow-casting directional sun light tracking Rowan with texel snapping (1024 max)
+    this.sunLight = new THREE.DirectionalLight('#fff5d6', 2.35);
     this.sunLight.position.set(16, 28, 18);
     this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.set(shadowMapSize, shadowMapSize);
+    this.sunLight.shadow.mapSize.set(this.shadowMapSize, this.shadowMapSize);
     this.sunLight.shadow.camera.near = 2;
-    this.sunLight.shadow.camera.far = 96;
+    this.sunLight.shadow.camera.far = 90;
     this.sunLight.shadow.camera.left = -SHADOW_FRUSTUM_HALF;
     this.sunLight.shadow.camera.right = SHADOW_FRUSTUM_HALF;
     this.sunLight.shadow.camera.top = SHADOW_FRUSTUM_HALF;
@@ -355,75 +397,80 @@ export class SkyWeatherSystem {
     this.group.add(this.sunLight.target);
 
     // Soft warm sunlit rim/fill directional light opposite main sun (no shadows)
-    this.rimLight = new THREE.DirectionalLight('#ffdca3', 0.52);
+    this.rimLight = new THREE.DirectionalLight('#ffdca3', 0.56);
     this.rimLight.position.set(-18, 14, -22);
     this.rimLight.castShadow = false;
     this.group.add(this.rimLight);
 
-    // Starfield comfortably inside the 185m sky dome
-    const starCount = 320;
+    // Starfield comfortably inside the 240m sky dome
+    const starCount = 260;
     const starPos = new Float32Array(starCount * 3);
     for (let i = 0; i < starCount; i++) {
       const theta = ((i * 2.3999632) % (Math.PI * 2)) + Math.random() * 0.25;
       const phi = Math.acos(0.14 + Math.random() * 0.86);
-      const r = 156;
+      const r = 205;
       starPos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
       starPos[i * 3 + 1] = r * Math.cos(phi);
       starPos[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
     }
-    const starGeo = new THREE.BufferGeometry();
+    const starGeo = trackGeo(new THREE.BufferGeometry());
     starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
     this.starPoints = new THREE.Points(
       starGeo,
-      new THREE.PointsMaterial({
-        color: 0xfffbe6,
-        map: this.dotTex,
-        size: 1.9,
-        transparent: true,
-        opacity: 0,
-        depthWrite: false,
-        fog: false,
-      })
+      trackMat(
+        new THREE.PointsMaterial({
+          color: 0xfffbe6,
+          map: this.dotTex,
+          size: 2.2,
+          transparent: true,
+          opacity: 0,
+          depthWrite: false,
+          fog: false,
+        })
+      )
     );
     this.starPoints.frustumCulled = false;
     this.group.add(this.starPoints);
 
-    // Fluffy drifting cel-shaded 3D clouds across the wide valley sky
-    this.cloudMat = createFlatToonMaterial('#fffaf0', {
-      transparent: true,
-      opacity: 0.9,
-      rimStrength: 0.22,
-      rimColor: '#fff2d6',
-    });
-    const puffGeo = new THREE.SphereGeometry(1, 10, 8);
-    for (let i = 0; i < 12; i++) {
+    // Fluffy drifting cel-shaded 3D clouds across the wide sunlit valley sky
+    this.cloudMat = trackMat(
+      createFlatToonMaterial('#fffcf4', {
+        transparent: true,
+        opacity: 0.92,
+      })
+    );
+    const puffGeo = trackGeo(new THREE.SphereGeometry(1, 9, 7));
+    for (let i = 0; i < 16; i++) {
       const cg = new THREE.Group();
       const puffs = 3 + (i % 3);
       for (let p = 0; p < puffs; p++) {
         const puff = new THREE.Mesh(puffGeo, this.cloudMat);
-        const s = 1.9 + Math.random() * 1.35;
+        const s = 2.4 + ((i * 13 + p * 7) % 10) * 0.2;
         puff.position.set(
-          (p - (puffs - 1) * 0.5) * 2.8,
-          Math.sin(p * 1.3) * 0.55 + (p === Math.floor(puffs / 2) ? 0.5 : 0),
-          (Math.random() - 0.5) * 1.4
+          (p - (puffs - 1) * 0.5) * 3.4,
+          Math.sin(p * 1.3) * 0.65 + (p === Math.floor(puffs / 2) ? 0.65 : 0),
+          ((p % 2 === 0 ? 1 : -1) * 0.8)
         );
-        puff.scale.set(s * 1.45, s * 0.72, s * 1.05);
+        puff.scale.set(s * 1.55, s * 0.72, s * 1.08);
         cg.add(puff);
       }
-      const baseY = 26 + (i % 4) * 4.5 + Math.random() * 3.5;
-      const baseZ = -68 + (i / 12) * 110 + (Math.random() - 0.5) * 14;
-      cg.position.set(-72 + Math.random() * 144, baseY, baseZ);
+      const baseY = 30 + (i % 4) * 5.2 + (i % 3) * 1.2;
+      const baseZ = -102 + (i / 16) * 165 + ((i * 17) % 14) - 7;
+      cg.position.set(-CLOUD_WRAP_X + (i / 16) * CLOUD_WRAP_X * 2, baseY, baseZ);
       this.clouds.push({
         group: cg,
-        speed: 0.55 + Math.random() * 0.55,
+        speed: 0.65 + (i % 5) * 0.16,
         baseY,
         baseZ,
       });
       this.group.add(cg);
     }
 
-    // Falling rain streaks wrapped seamlessly in world space around focusPos
-    this.rainCount = 420;
+    // Flocks of small gliding birds soaring across the open valley sky
+    this.buildBirdFlocks(trackGeo, trackMat);
+
+    // Falling rain streaks wrapped seamlessly around focusPos (trimmed count for mobile)
+    this.rainCount = 260;
     this.rainWorldX = new Float32Array(this.rainCount);
     this.rainWorldY = new Float32Array(this.rainCount);
     this.rainWorldZ = new Float32Array(this.rainCount);
@@ -433,28 +480,30 @@ export class SkyWeatherSystem {
       this.rainWorldY[i] = Math.random() * RAIN_HEIGHT;
       this.rainWorldZ[i] = (Math.random() - 0.5) * RAIN_SPAN_XZ;
     }
-    const rainGeo = new THREE.BufferGeometry();
+    const rainGeo = trackGeo(new THREE.BufferGeometry());
     rainGeo.setAttribute('position', new THREE.BufferAttribute(this.rainPositions, 3));
     this.rainLines = new THREE.LineSegments(
       rainGeo,
-      new THREE.LineBasicMaterial({
-        color: 0xcce8ff,
-        transparent: true,
-        opacity: 0.52,
-        depthWrite: false,
-      })
+      trackMat(
+        new THREE.LineBasicMaterial({
+          color: 0xcce8ff,
+          transparent: true,
+          opacity: 0.52,
+          depthWrite: false,
+        })
+      )
     );
     this.rainLines.frustumCulled = false;
     this.rainLines.visible = false;
     this.group.add(this.rainLines);
 
-    // Daytime golden pollen motes wrapping seamlessly around Rowan across all 4 zones
-    const moteCount = 90;
+    // Daytime golden pollen motes wrapping seamlessly around Rowan
+    const moteCount = 60;
     this.motesBase = new Float32Array(moteCount * 3);
     const motePos = new Float32Array(moteCount * 3);
     for (let i = 0; i < moteCount; i++) {
       const x = (Math.random() - 0.5) * MOTE_SPAN_XZ;
-      const y = 0.65 + Math.random() * 4.8;
+      const y = 0.65 + Math.random() * 4.5;
       const z = (Math.random() - 0.5) * MOTE_SPAN_XZ;
       this.motesBase[i * 3] = x;
       this.motesBase[i * 3 + 1] = y;
@@ -463,25 +512,27 @@ export class SkyWeatherSystem {
       motePos[i * 3 + 1] = y;
       motePos[i * 3 + 2] = z;
     }
-    const moteGeo = new THREE.BufferGeometry();
+    const moteGeo = trackGeo(new THREE.BufferGeometry());
     moteGeo.setAttribute('position', new THREE.BufferAttribute(motePos, 3));
     this.motesPoints = new THREE.Points(
       moteGeo,
-      new THREE.PointsMaterial({
-        color: 0xffeba0,
-        map: this.dotTex,
-        size: 0.28,
-        transparent: true,
-        opacity: 0.72,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      })
+      trackMat(
+        new THREE.PointsMaterial({
+          color: 0xffeba0,
+          map: this.dotTex,
+          size: 0.28,
+          transparent: true,
+          opacity: 0.68,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      )
     );
     this.motesPoints.frustumCulled = false;
     this.group.add(this.motesPoints);
 
-    // Dusk/Night glowing fireflies wrapping seamlessly around Rowan across all 4 zones
-    const flyCount = 68;
+    // Dusk/Night glowing fireflies wrapping seamlessly around Rowan
+    const flyCount = 48;
     this.fireflyBase = new Float32Array(flyCount * 3);
     const flyPos = new Float32Array(flyCount * 3);
     for (let i = 0; i < flyCount; i++) {
@@ -495,64 +546,192 @@ export class SkyWeatherSystem {
       flyPos[i * 3 + 1] = y;
       flyPos[i * 3 + 2] = z;
     }
-    const flyGeo = new THREE.BufferGeometry();
+    const flyGeo = trackGeo(new THREE.BufferGeometry());
     flyGeo.setAttribute('position', new THREE.BufferAttribute(flyPos, 3));
     this.fireflies = new THREE.Points(
       flyGeo,
-      new THREE.PointsMaterial({
-        color: 0xf7ff8a,
-        map: this.dotTex,
-        size: 0.44,
-        transparent: true,
-        opacity: 0,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      })
+      trackMat(
+        new THREE.PointsMaterial({
+          color: 0xf7ff8a,
+          map: this.dotTex,
+          size: 0.44,
+          transparent: true,
+          opacity: 0,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      )
     );
     this.fireflies.frustumCulled = false;
     this.group.add(this.fireflies);
 
-    // Animated butterflies distributed gently across all 4 zones
-    const wingGeo = new THREE.PlaneGeometry(0.16, 0.12);
-    const bfColors = [0xffb7d5, 0xffe28a, 0x99d8ff, 0xffd29d, 0xd8b4fe];
+    // Animated butterflies fluttering near flowers, meadow brook & all 4 zones
+    const wingGeo = trackGeo(new THREE.BufferGeometry());
+    wingGeo.setAttribute(
+      'position',
+      new THREE.Float32BufferAttribute(
+        [
+          0, 0, 0,
+          0.14, 0.02, 0.08,
+          0.1, 0.01, -0.09,
+        ],
+        3
+      )
+    );
+    wingGeo.computeVertexNormals();
+
+    const bfColors = [0xffb7d5, 0xffe28a, 0x99d8ff, 0xffd29d, 0xd8b4fe, 0xffffff];
+    const bfMats = bfColors.map((col) =>
+      trackMat(
+        new THREE.MeshBasicMaterial({
+          color: col,
+          side: THREE.DoubleSide,
+        })
+      )
+    );
+
+    const bridgeMidX = (EAST_BRIDGE_RECT.minX + EAST_BRIDGE_RECT.maxX) * 0.5;
+    const bridgeMidZ = (EAST_BRIDGE_RECT.minZ + EAST_BRIDGE_RECT.maxZ) * 0.5;
+
     const bfCenters: Array<[number, number, number]> = [
-      [-1.5, 1.4, 2.2],
-      [2.8, 1.5, -1.5],
-      [-5.2, 1.35, 3.8],
-      [MARKET_PLAZA_CENTER.x - 1.5, 1.6, MARKET_PLAZA_CENTER.z + 2.5],
-      [MARKET_PLAZA_CENTER.x + 2.4, 1.45, MARKET_PLAZA_CENTER.z + 1.0],
-      [WORKSHOP_INTERACT_POS.x + 2.2, 1.55, WORKSHOP_INTERACT_POS.z + 2.0],
-      [WORKSHOP_INTERACT_POS.x - 2.6, 1.4, WORKSHOP_INTERACT_POS.z + 1.2],
-      [HEART_TREE_INTERACT_POS.x - 3.2, 1.65, HEART_TREE_INTERACT_POS.z + 1.5],
-      [HEART_TREE_INTERACT_POS.x + 2.8, 1.8, HEART_TREE_INTERACT_POS.z - 0.8],
-      [4.5, 1.5, -15.5],
+      // Homestead flowers
+      [-2.2, 1.35, 3.2],
+      [3.6, 1.45, -1.8],
+      [-6.8, 1.35, 4.4],
+      [6.4, 1.5, 6.8],
+      // Meadow brook bridge & east road wildflowers
+      [bridgeMidX - 1.4, 1.45, bridgeMidZ - 2.6],
+      [bridgeMidX + 2.2, 1.35, bridgeMidZ + 2.8],
+      [15.8, 1.4, 6.2],
+      [31.0, 1.45, 5.8],
+      // West workshop trail wildflowers
+      [-15.5, 1.4, 6.4],
+      [-26.0, 1.35, -1.5],
+      // North road wildflowers
+      [11.2, 1.55, -20.5],
+      [6.2, 1.5, -34.0],
+      // Market Square
+      [MARKET_PLAZA_CENTER.x - 2.4, 1.55, MARKET_PLAZA_CENTER.z + 3.2],
+      [MARKET_PLAZA_CENTER.x + 2.8, 1.45, MARKET_PLAZA_CENTER.z + 1.8],
+      // Workshop
+      [WORKSHOP_INTERACT_POS.x + 3.0, 1.5, WORKSHOP_INTERACT_POS.z + 2.4],
+      [WORKSHOP_INTERACT_POS.x - 3.2, 1.4, WORKSHOP_INTERACT_POS.z + 1.6],
+      // Heart-Tree Sanctuary
+      [HEART_TREE_INTERACT_POS.x - 3.4, 1.6, HEART_TREE_INTERACT_POS.z + 1.6],
+      [HEART_TREE_INTERACT_POS.x + 3.2, 1.75, HEART_TREE_INTERACT_POS.z - 0.6],
     ];
+
     for (let i = 0; i < bfCenters.length; i++) {
       const bg = new THREE.Group();
-      const mat = new THREE.MeshBasicMaterial({
-        color: bfColors[i % bfColors.length],
-        side: THREE.DoubleSide,
-      });
+      const mat = bfMats[i % bfMats.length];
       const lw = new THREE.Mesh(wingGeo, mat);
-      lw.position.x = -0.075;
+      lw.scale.x = -1;
       const rw = new THREE.Mesh(wingGeo, mat);
-      rw.position.x = 0.075;
       bg.add(lw, rw);
       const [bx, by, bz] = bfCenters[i];
-      const center = new THREE.Vector3(bx, by, bz);
+      bg.position.set(bx, by, bz);
       this.butterflies.push({
         group: bg,
         leftWing: lw,
         rightWing: rw,
-        center,
-        radius: 1.4 + (i % 3) * 0.75,
-        speed: 0.48 + (i % 4) * 0.1,
+        centerX: bx,
+        centerY: by,
+        centerZ: bz,
+        radius: 1.5 + (i % 3) * 0.72,
+        speed: 0.45 + (i % 4) * 0.11,
         phase: i * 1.17,
+        prevX: bx,
+        prevZ: bz,
       });
       this.group.add(bg);
     }
 
     this.applyShadowTracking();
+  }
+
+  private buildBirdFlocks(
+    trackGeo: <T extends THREE.BufferGeometry>(g: T) => T,
+    trackMat: <T extends THREE.Material>(m: T) => T
+  ): void {
+    // Sleek small gliding bird wing triangle + tapered body reused across all flocks
+    const wingGeo = trackGeo(new THREE.BufferGeometry());
+    wingGeo.setAttribute(
+      'position',
+      new THREE.Float32BufferAttribute(
+        [
+          0, 0, 0.16,
+          0.42, 0.04, -0.05,
+          0, 0, -0.18,
+        ],
+        3
+      )
+    );
+    wingGeo.computeVertexNormals();
+
+    const bodyGeo = trackGeo(new THREE.ConeGeometry(0.055, 0.36, 4));
+    bodyGeo.rotateX(Math.PI / 2);
+
+    const birdMatLight = trackMat(
+      new THREE.MeshBasicMaterial({ color: '#fdfaf2', side: THREE.DoubleSide })
+    );
+    const birdMatSlate = trackMat(
+      new THREE.MeshBasicMaterial({ color: '#4c5c6e', side: THREE.DoubleSide })
+    );
+
+    const flockSpecs: Array<{
+      cx: number;
+      cz: number;
+      alt: number;
+      rx: number;
+      rz: number;
+      speed: number;
+      phase: number;
+      count: number;
+      dark: boolean;
+    }> = [
+      { cx: 6, cz: -14, alt: 19, rx: 32, rz: 24, speed: 0.11, phase: 0.4, count: 5, dark: true },
+      { cx: 28, cz: -4, alt: 23, rx: 28, rz: 22, speed: -0.095, phase: 2.1, count: 4, dark: false },
+      { cx: -24, cz: -20, alt: 21, rx: 30, rz: 26, speed: 0.088, phase: 4.3, count: 5, dark: true },
+    ];
+
+    for (const spec of flockSpecs) {
+      const mat = spec.dark ? birdMatSlate : birdMatLight;
+      const flock: BirdFlock = {
+        centerX: spec.cx,
+        centerZ: spec.cz,
+        altitude: spec.alt,
+        orbitRx: spec.rx,
+        orbitRz: spec.rz,
+        speed: spec.speed,
+        phase: spec.phase,
+        birds: [],
+      };
+      for (let i = 0; i < spec.count; i++) {
+        const bg = new THREE.Group();
+        const body = new THREE.Mesh(bodyGeo, mat);
+        const lw = new THREE.Mesh(wingGeo, mat);
+        lw.scale.x = -1;
+        const rw = new THREE.Mesh(wingGeo, mat);
+        bg.add(body, lw, rw);
+        const sc = 0.85 + (i % 3) * 0.16;
+        bg.scale.setScalar(sc);
+        this.group.add(bg);
+
+        // V-formation stagger offsets
+        const side = i === 0 ? 0 : i % 2 === 1 ? -1 : 1;
+        const rank = Math.ceil(i / 2);
+        flock.birds.push({
+          group: bg,
+          leftWing: lw,
+          rightWing: rw,
+          ox: side * rank * 1.45,
+          oy: (i % 3 - 1) * 0.35,
+          oz: -rank * 1.2,
+          flapOffset: i * 0.9,
+        });
+      }
+      this.birdFlocks.push(flock);
+    }
   }
 
   /** Updates the focus point (Rowan's position) so shadows, sky, and weather follow smoothly. */
@@ -581,15 +760,14 @@ export class SkyWeatherSystem {
     }
     this.sunHalo.visible = high;
     this.moonHalo.visible = high;
-    this.cloudMat.opacity = high ? 0.9 : 0.84;
+    this.cloudMat.opacity = high ? 0.92 : 0.86;
   }
 
   /** Keeps directional sun shadow frustum locked onto Rowan snapped to shadow-texel increments. */
   private applyShadowTracking(): void {
-    const dist = 42;
+    const dist = 38;
     const texelWorldSize = (SHADOW_FRUSTUM_HALF * 2) / Math.max(1, this.shadowMapSize);
 
-    // Orthonormal light basis perpendicular to sun direction
     this.shadowRight.crossVectors(this.worldUp, this.sunDir);
     if (this.shadowRight.lengthSq() < 1e-4) {
       this.shadowRight.set(1, 0, 0);
@@ -612,8 +790,9 @@ export class SkyWeatherSystem {
     this.sunLight.position.copy(this.snappedTarget).addScaledVector(this.sunDir, dist);
     this.sunLight.target.updateMatrixWorld();
 
-    // Soft sunlit rim/fill light positioned opposite the main sun
-    this.tmpVec.set(-this.sunDir.x, Math.max(0.45, 0.78 - this.sunDir.y * 0.25), -this.sunDir.z).normalize();
+    this.tmpVec
+      .set(-this.sunDir.x, Math.max(0.45, 0.78 - this.sunDir.y * 0.25), -this.sunDir.z)
+      .normalize();
     this.rimLight.position.copy(this.focusPos).addScaledVector(this.tmpVec, 28);
   }
 
@@ -625,7 +804,6 @@ export class SkyWeatherSystem {
     season: SeasonId,
     auroraFireflies: boolean
   ): void {
-    // Smoothly blend palettes across timeOfDay 0..1
     if (timeOfDay < 0.45) {
       lerpPalette(PALETTES.morning, PALETTES.golden, Math.pow(timeOfDay / 0.45, 2.2), this.blended);
     } else if (timeOfDay < 0.68) {
@@ -646,14 +824,13 @@ export class SkyWeatherSystem {
       this.blended.sunIntensity *= 0.58;
       this.blended.rimIntensity *= 0.65;
       this.blended.sunGlowStrength *= 0.22;
-      this.blended.fogDensity = 0.0155;
+      this.blended.fogDensity = 0.0115;
     } else if (season === 'winter') {
       this.blended.horizon.lerp(this.winterHorizonTint, 0.24);
       this.blended.fog.lerp(this.winterFogTint, 0.24);
-      this.blended.fogDensity += 0.0008;
+      this.blended.fogDensity += 0.0006;
     }
 
-    // Update sky shader & fog
     this.skyMat.uniforms.uZenith.value.copy(this.blended.zenith);
     this.skyMat.uniforms.uHorizon.value.copy(this.blended.horizon);
     this.skyMat.uniforms.uSunGlowColor.value.copy(this.blended.sunGlowColor);
@@ -661,7 +838,6 @@ export class SkyWeatherSystem {
     this.fogRef.color.copy(this.blended.fog);
     this.fogRef.density = this.blended.fogDensity;
 
-    // Update cel-shaded lights
     this.sunLight.color.copy(this.blended.sunColor);
     this.sunLight.intensity = this.blended.sunIntensity;
     this.rimLight.color.copy(this.blended.rimColor);
@@ -672,23 +848,22 @@ export class SkyWeatherSystem {
     this.cloudMat.color.copy(this.blended.cloudTint);
     this.nightGlow = this.blended.nightGlow;
 
-    // Sun & moon arc relative to focusPos inside the 185m sky dome
     const sunAngle = (timeOfDay + 0.05) * Math.PI * 1.15;
     const sunX = Math.cos(sunAngle) * 1.0;
-    const sunY = Math.max(-0.12, Math.sin(sunAngle) * 0.85 + 0.16);
+    const sunY = Math.max(-0.12, Math.sin(sunAngle) * 0.85 + 0.18);
     const sunZ = -0.68;
     this.tmpVec.set(sunX, sunY, sunZ).normalize();
     this.skyMat.uniforms.uSunDir.value.copy(this.tmpVec);
 
-    this.sunDisc.position
-      .copy(this.focusPos)
-      .addScaledVector(this.tmpVec, 140);
+    this.sunDisc.position.copy(this.focusPos).addScaledVector(this.tmpVec, 185);
     this.sunDisc.visible = this.blended.nightGlow < 0.86 && !isRain;
     (this.sunHalo.material as THREE.SpriteMaterial).color.copy(this.blended.sunGlowColor);
     (this.sunHalo.material as THREE.SpriteMaterial).opacity = this.blended.sunGlowStrength * 0.9;
 
-    const moonVec = this.tmpVec.set(-sunX * 0.85, Math.max(0.32, 0.72 - Math.abs(sunX) * 0.18), -0.78).normalize();
-    this.moonDisc.position.copy(this.focusPos).addScaledVector(moonVec, 138);
+    const moonVec = this.tmpVec
+      .set(-sunX * 0.85, Math.max(0.32, 0.72 - Math.abs(sunX) * 0.18), -0.78)
+      .normalize();
+    this.moonDisc.position.copy(this.focusPos).addScaledVector(moonVec, 182);
     this.moonDisc.visible = this.blended.nightGlow > 0.32;
 
     if (this.blended.nightGlow < 0.78) {
@@ -698,19 +873,56 @@ export class SkyWeatherSystem {
     }
     this.applyShadowTracking();
 
-    // Twinkling stars
-    (this.starPoints.material as THREE.PointsMaterial).opacity =
-      isRain ? 0 : this.blended.stars * (0.82 + Math.sin(elapsed * 1.6) * 0.14);
+    (this.starPoints.material as THREE.PointsMaterial).opacity = isRain
+      ? 0
+      : this.blended.stars * (0.82 + Math.sin(elapsed * 1.6) * 0.14);
 
-    // Drifting cel-shaded clouds across the wide valley sky
+    // Drifting fluffy clouds
     const cloudSpeedMult = isRain ? 2.1 : 1.0;
-    for (const c of this.clouds) {
+    for (let i = 0; i < this.clouds.length; i++) {
+      const c = this.clouds[i];
       c.group.position.x += c.speed * cloudSpeedMult * dt;
-      c.group.position.y = c.baseY + Math.sin(elapsed * 0.28 + c.baseZ * 0.15) * 0.45;
-      if (c.group.position.x > 84) c.group.position.x = -84;
+      c.group.position.y = c.baseY + Math.sin(elapsed * 0.25 + c.baseZ * 0.12) * 0.55;
+      if (c.group.position.x > CLOUD_WRAP_X) c.group.position.x = -CLOUD_WRAP_X;
     }
 
-    // Rain streaks wrapping seamlessly around focusPos across all 4 zones
+    // Gliding bird flocks across the valley sky (tucked away during rain or deep night)
+    const showBirds = !isRain && this.blended.nightGlow < 0.72;
+    for (let f = 0; f < this.birdFlocks.length; f++) {
+      const flock = this.birdFlocks[f];
+      const ang = elapsed * flock.speed + flock.phase;
+      const fx = flock.centerX + Math.cos(ang) * flock.orbitRx;
+      const fz = flock.centerZ + Math.sin(ang) * flock.orbitRz;
+      // Tangent heading along elliptical sky path
+      const tx = -Math.sin(ang) * flock.orbitRx * flock.speed;
+      const tz = Math.cos(ang) * flock.orbitRz * flock.speed;
+      const heading = Math.atan2(tx, tz);
+      const cosH = Math.cos(heading);
+      const sinH = Math.sin(heading);
+
+      for (let i = 0; i < flock.birds.length; i++) {
+        const b = flock.birds[i];
+        b.group.visible = showBirds;
+        if (!showBirds) continue;
+        // Rotate formation offset into world heading
+        const wx = fx + b.ox * cosH + b.oz * sinH;
+        const wz = fz - b.ox * sinH + b.oz * cosH;
+        const wy = flock.altitude + b.oy + Math.sin(elapsed * 0.7 + b.flapOffset) * 0.45;
+        b.group.position.set(wx, wy, wz);
+        b.group.rotation.y = heading;
+
+        // Occasional calm gliding vs gentle flapping cycles
+        const cycle = (elapsed * 0.55 + b.flapOffset) % 4.0;
+        const flap =
+          cycle < 1.6
+            ? Math.sin(elapsed * 9.5 + b.flapOffset) * 0.52
+            : Math.sin(elapsed * 2.0 + b.flapOffset) * 0.08 + 0.14;
+        b.leftWing.rotation.z = -flap;
+        b.rightWing.rotation.z = flap;
+      }
+    }
+
+    // Rain streaks
     this.rainLines.visible = isRain;
     if (isRain) {
       const attr = this.rainLines.geometry.getAttribute('position') as THREE.BufferAttribute;
@@ -736,9 +948,9 @@ export class SkyWeatherSystem {
       attr.needsUpdate = true;
     }
 
-    // Daytime golden pollen motes wrapping seamlessly around Rowan
+    // Daytime pollen motes
     const moteMat = this.motesPoints.material as THREE.PointsMaterial;
-    moteMat.opacity = isRain ? 0 : Math.max(0, 0.74 - this.blended.nightGlow * 0.85);
+    moteMat.opacity = isRain ? 0 : Math.max(0, 0.68 - this.blended.nightGlow * 0.85);
     if (moteMat.opacity > 0.02) {
       const attr = this.motesPoints.geometry.getAttribute('position') as THREE.BufferAttribute;
       const arr = attr.array as Float32Array;
@@ -753,7 +965,7 @@ export class SkyWeatherSystem {
       attr.needsUpdate = true;
     }
 
-    // Dusk/Night glowing fireflies wrapping seamlessly around Rowan
+    // Dusk/Night fireflies
     const flyMat = this.fireflies.material as THREE.PointsMaterial;
     flyMat.opacity = Math.min(0.95, Math.max(0, this.blended.nightGlow * 1.12 - 0.1));
     flyMat.color.setHex(auroraFireflies ? 0x8ef5ff : 0xf7ff8a);
@@ -771,27 +983,30 @@ export class SkyWeatherSystem {
       attr.needsUpdate = true;
     }
 
-    // Butterflies across all 4 zones (day & dry)
+    // Fluttering butterflies across meadows, brook & all 4 zones
     const showButterflies = !isRain && this.blended.nightGlow < 0.65;
-    for (const bf of this.butterflies) {
+    for (let i = 0; i < this.butterflies.length; i++) {
+      const bf = this.butterflies[i];
       bf.group.visible = showButterflies;
       if (!showButterflies) continue;
       const a = elapsed * bf.speed + bf.phase;
-      const nx = bf.center.x + Math.cos(a) * bf.radius;
-      const nz = bf.center.z + Math.sin(a * 1.3) * bf.radius * 0.75;
-      const ny = bf.center.y + Math.sin(a * 2.4) * 0.28;
-      bf.group.rotation.y = Math.atan2(nx - bf.group.position.x, nz - bf.group.position.z);
+      const nx = bf.centerX + Math.cos(a) * bf.radius;
+      const nz = bf.centerZ + Math.sin(a * 1.3) * bf.radius * 0.78;
+      const ny = bf.centerY + Math.sin(a * 2.4) * 0.28;
+      bf.group.rotation.y = Math.atan2(nx - bf.prevX, nz - bf.prevZ);
+      bf.prevX = nx;
+      bf.prevZ = nz;
       bf.group.position.set(nx, ny, nz);
-      const flap = Math.sin(elapsed * 18 + bf.phase) * 0.75;
-      bf.leftWing.rotation.y = flap;
-      bf.rightWing.rotation.y = -flap;
+      const flap = Math.sin(elapsed * 17 + bf.phase) * 0.78;
+      bf.leftWing.rotation.z = -flap;
+      bf.rightWing.rotation.z = flap;
     }
   }
 
   public dispose(): void {
     this.dotTex.dispose();
     this.haloTex.dispose();
-    this.skyMat.dispose();
-    this.cloudMat.dispose();
+    for (let i = 0; i < this.geometries.length; i++) this.geometries[i].dispose();
+    for (let i = 0; i < this.materials.length; i++) this.materials[i].dispose();
   }
 }

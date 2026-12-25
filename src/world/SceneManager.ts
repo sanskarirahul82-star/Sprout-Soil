@@ -1,8 +1,4 @@
 import * as THREE from 'three';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { GardenBedView } from '../crops/gardenBed';
 import { ParticleSystem } from '../crops/particles';
 import type { GameState, VillagerId } from '../systems/types';
@@ -32,12 +28,12 @@ export type WorldTapTarget =
   | { type: 'mailbox' };
 
 const HEART_THRESHOLDS = [1, 2, 3, 5];
+const MAX_PIXEL_RATIO = 1.5;
 
 export class SceneManager {
   public readonly renderer: THREE.WebGLRenderer;
   public readonly scene: THREE.Scene;
   public readonly camera: THREE.PerspectiveCamera;
-  public readonly composer: EffectComposer;
   public readonly particles: ParticleSystem;
   public readonly cameraController: CameraController;
   public readonly player: PlayerCharacter;
@@ -46,7 +42,6 @@ export class SceneManager {
   public readonly terrain: TerrainAndProps;
   public readonly interactionSystem: InteractionSystem;
 
-  private readonly bloomPass: UnrealBloomPass;
   private readonly bedViews: GardenBedView[] = [];
   private readonly bedPositions: { bedId: number; pos: THREE.Vector3 }[] = [];
   private readonly villagerPositions: { id: VillagerId; pos: THREE.Vector3 }[] = [];
@@ -55,8 +50,9 @@ export class SceneManager {
   private readonly hitTargets: THREE.Object3D[] = [];
   private readonly onWorldTap: (target: WorldTapTarget) => void;
   private readonly heartTreeFocusPos: THREE.Vector3;
+  private readonly fallbackPos = new THREE.Vector3();
+  private readonly villagerIds: VillagerId[] = ['mei', 'barnaby', 'sora', 'kiki'];
 
-  private useBloom = true;
   private lastSprinklerBurst = 0;
 
   constructor(
@@ -71,31 +67,23 @@ export class SceneManager {
       antialias: true,
       powerPreference: 'high-performance',
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.06;
+    this.renderer.toneMappingExposure = 1.04;
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
 
     this.scene = new THREE.Scene();
-    // Far plane MUST exceed the 185m sky dome radius so the horizon never clips
-    this.camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 0.25, 260);
+    // Far plane exceeds the 240m sky dome radius so expanded valley hills never clip
+    this.camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.25, 340);
 
-    // Post-processing composer with subtle cozy bloom
-    this.composer = new EffectComposer(this.renderer);
-    this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.bloomPass = new UnrealBloomPass(
-      new THREE.Vector2(window.innerWidth, window.innerHeight),
-      0.22,
-      0.55,
-      0.86
+    // World systems (no EffectComposer / UnrealBloomPass for smooth 60 FPS on mobile GPUs)
+    this.skyWeather = new SkyWeatherSystem(
+      this.scene,
+      initialState.settings.highQuality ? 1024 : 512
     );
-    this.composer.addPass(this.bloomPass);
-    this.composer.addPass(new OutputPass());
-
-    // World systems
-    this.skyWeather = new SkyWeatherSystem(this.scene, initialState.settings.highQuality ? 1024 : 512);
     this.scene.add(this.skyWeather.group);
 
     this.terrain = new TerrainAndProps();
@@ -132,13 +120,13 @@ export class SceneManager {
     this.interactionSystem = new InteractionSystem();
     this.scene.add(this.interactionSystem.indicatorGroup);
 
-    this.particles = new ParticleSystem(200);
+    this.particles = new ParticleSystem(160);
     this.scene.add(this.particles.group);
 
     this.heartTreeFocusPos = new THREE.Vector3(
       HEART_TREE_POS.x,
-      getTerrainHeight(HEART_TREE_POS.x, HEART_TREE_POS.z) + 1.3,
-      HEART_TREE_POS.z + 1.3
+      getTerrainHeight(HEART_TREE_POS.x, HEART_TREE_POS.z) + 1.5,
+      HEART_TREE_POS.z + 1.6
     );
 
     this.cameraController = new CameraController(this.camera, canvas, (ev) => this.handleTap(ev));
@@ -156,12 +144,9 @@ export class SceneManager {
   }
 
   public setQuality(high: boolean): void {
-    this.useBloom = high;
-    const dpr = Math.min(window.devicePixelRatio || 1, high ? 2 : 1.35);
+    const dpr = Math.min(window.devicePixelRatio || 1, high ? MAX_PIXEL_RATIO : 1.15);
     this.renderer.setPixelRatio(dpr);
-    this.composer.setPixelRatio(dpr);
     this.renderer.shadowMap.enabled = true;
-    this.bloomPass.strength = high ? 0.22 : 0.0;
     this.skyWeather.setQuality(high);
   }
 
@@ -189,20 +174,22 @@ export class SceneManager {
   }
 
   public syncState(state: GameState): void {
-    for (const bed of state.beds) {
+    const beds = state.beds;
+    for (let i = 0; i < beds.length; i++) {
+      const bed = beds[i];
       const view = this.bedViews[bed.id];
       if (view) view.sync(bed);
     }
     this.terrain.syncUpgrades(state);
 
     // Show floating event bubble on villagers with unread daily chat or ready chapter
-    (['mei', 'barnaby', 'sora', 'kiki'] as VillagerId[]).forEach((vid) => {
+    for (let i = 0; i < this.villagerIds.length; i++) {
+      const vid = this.villagerIds[i];
       const vs = state.villagers[vid];
-      const chapterReady =
-        vs.chapter < HEART_THRESHOLDS.length &&
-        vs.hearts >= (HEART_THRESHOLDS[vs.chapter] ?? 1);
+      const threshold = HEART_THRESHOLDS[vs.chapter] ?? 1;
+      const chapterReady = vs.chapter < HEART_THRESHOLDS.length && vs.hearts >= threshold;
       this.villagers.setBubbleVisible(vid, !vs.talkedToday || chapterReady);
-    });
+    }
   }
 
   public updateInteractTarget(state: GameState): InteractTarget | null {
@@ -216,7 +203,8 @@ export class SceneManager {
   }
 
   public getBedWorldPos(bedId: number): THREE.Vector3 {
-    return this.bedViews[bedId]?.getWorldCenter() ?? new THREE.Vector3();
+    const bv = this.bedViews[bedId];
+    return bv ? bv.getWorldCenter() : this.fallbackPos.set(0, 0, 0);
   }
 
   public getVillagerWorldPos(id: VillagerId): THREE.Vector3 {
@@ -254,8 +242,6 @@ export class SceneManager {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
-    this.composer.setSize(w, h);
-    this.bloomPass.setSize(w, h);
   };
 
   public renderFrame(
@@ -281,12 +267,13 @@ export class SceneManager {
 
     this.terrain.update(dt, elapsed, phase, nightGlow, state.weather);
     const didFootstep = this.player.update(dt, moveSpeed, maxSpeed, nightGlow);
-    this.villagers.update(elapsed);
+    this.villagers.update(elapsed, dt);
 
-    const emitMist = elapsed - this.lastSprinklerBurst > 0.22;
+    const emitMist = elapsed - this.lastSprinklerBurst > 0.24;
     if (emitMist) this.lastSprinklerBurst = elapsed;
 
-    for (const bv of this.bedViews) {
+    for (let i = 0; i < this.bedViews.length; i++) {
+      const bv = this.bedViews[i];
       const spinAngle = bv.update(elapsed, dt);
       if (spinAngle >= 0 && emitMist) {
         this.particles.emitSprinklerMist(bv.getSprinklerWorldPos(), spinAngle);
@@ -299,11 +286,8 @@ export class SceneManager {
     this.cameraController.setFollowTarget(this.player.position, this.player.yaw);
     this.cameraController.update(dt);
 
-    if (this.useBloom) {
-      this.composer.render();
-    } else {
-      this.renderer.render(this.scene, this.camera);
-    }
+    // Direct forward render — crisp, sunlit, and 60 FPS on mobile GPUs
+    this.renderer.render(this.scene, this.camera);
 
     return didFootstep;
   }
@@ -314,6 +298,7 @@ export class SceneManager {
     this.terrain.dispose();
     this.skyWeather.dispose();
     this.player.dispose?.();
+    this.villagers.dispose?.();
     disposeToonCaches();
     this.renderer.dispose();
   }
