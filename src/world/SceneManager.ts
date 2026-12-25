@@ -17,6 +17,7 @@ import {
   PLAYER_SPAWN,
   getTerrainHeight,
   resolveCollisions,
+  setGardenBedActive,
 } from './worldLayout';
 
 export type WorldTapTarget =
@@ -175,6 +176,7 @@ export class SceneManager {
       const bed = beds[i];
       const view = this.bedViews[bed.id];
       if (view) view.sync(bed);
+      setGardenBedActive(bed.row, bed.col, bed.state !== 'locked');
     }
     this.terrain.syncUpgrades(state);
 

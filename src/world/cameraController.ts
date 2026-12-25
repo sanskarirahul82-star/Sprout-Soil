@@ -47,7 +47,7 @@ function isPointBlocked(x: number, y: number, z: number, pad = 0.55): boolean {
       const dz = z - c.z;
       const r = c.radius + pad;
       if (dx * dx + dz * dz < r * r) return true;
-    } else {
+    } else if (c.kind === 'aabb') {
       if (
         Math.abs(x - c.x) < c.halfW + pad &&
         Math.abs(z - c.z) < c.halfD + pad

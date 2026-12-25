@@ -56,9 +56,26 @@ export interface AabbCollider {
   z: number;
   halfW: number;
   halfD: number;
+  active?: boolean;
 }
 
-export type WorldCollider = CircleCollider | AabbCollider;
+export interface CapsuleCollider {
+  kind: 'capsule';
+  id: string;
+  ax: number;
+  az: number;
+  bx: number;
+  bz: number;
+  radius: number;
+}
+
+export interface FenceSegmentDef {
+  x: number;
+  z: number;
+  rotY: number;
+}
+
+export type WorldCollider = CircleCollider | AabbCollider | CapsuleCollider;
 
 export interface PathSegmentDef {
   id: string;
@@ -548,8 +565,77 @@ export const TOWNSFOLK_ROUTES: TownsfolkRouteDef[] = [
   },
 ];
 
+// ---------- Split-Rail Pastoral Fences (Single Source of Truth for Mesh & Colliders) ----------
+export const FENCE_SEGMENTS: FenceSegmentDef[] = [
+  // Homestead flanking rails
+  { x: -3.9, z: -4.95, rotY: 0 },
+  { x: 3.9, z: -4.95, rotY: 0 },
+  { x: -3.9, z: 5.15, rotY: 0 },
+  // East winding road pasture border
+  { x: 14.5, z: 5.2, rotY: -0.32 },
+  { x: 17.0, z: 6.1, rotY: -0.32 },
+  { x: 26.5, z: 9.2, rotY: -0.14 },
+  { x: 29.2, z: 9.4, rotY: 0.08 },
+  { x: 56.5, z: -2.0, rotY: 0.45 },
+  { x: 75.0, z: -5.2, rotY: -0.22 },
+  { x: 77.5, z: -4.6, rotY: -0.22 },
+  // West winding meadow road border
+  { x: -16.0, z: 6.8, rotY: -0.25 },
+  { x: -18.5, z: 7.4, rotY: -0.25 },
+  { x: -34.0, z: 4.8, rotY: 0.34 },
+  { x: -55.0, z: -3.4, rotY: 0.38 },
+  { x: -67.0, z: -7.8, rotY: 0.24 },
+];
+
+const FENCE_HALF_SPAN = 1.08;
+const FENCE_COLLIDER_RADIUS = 0.095;
+const GARDEN_BED_HALF_SIZE = 0.86; // Matches BED_SIZE = 1.72 in crops/gardenBed.ts
+
+// Pre-allocated 4x4 raised garden bed AABB colliders (toggled active when unlocked)
+const gardenBedColliders: AabbCollider[] = [];
+for (let row = 0; row < 4; row++) {
+  for (let col = 0; col < 4; col++) {
+    gardenBedColliders.push({
+      kind: 'aabb',
+      id: `garden_bed_${row}_${col}`,
+      x: GARDEN_ORIGIN.x + GRID_OFFSET + col * GRID_SPACING,
+      z: GARDEN_ORIGIN.z + GRID_OFFSET + row * GRID_SPACING,
+      halfW: GARDEN_BED_HALF_SIZE,
+      halfD: GARDEN_BED_HALF_SIZE,
+      active: true,
+    });
+  }
+}
+
+const fenceColliders: CapsuleCollider[] = FENCE_SEGMENTS.map((s, idx) => {
+  const cosR = Math.cos(s.rotY);
+  const sinR = Math.sin(s.rotY);
+  return {
+    kind: 'capsule',
+    id: `fence_${idx}`,
+    ax: s.x - FENCE_HALF_SPAN * cosR,
+    az: s.z + FENCE_HALF_SPAN * sinR,
+    bx: s.x + FENCE_HALF_SPAN * cosR,
+    bz: s.z - FENCE_HALF_SPAN * sinR,
+    radius: FENCE_COLLIDER_RADIUS,
+  };
+});
+
+// Dynamic tree trunk colliders registered by TerrainAndProps after instanced grove generation
+let treeColliders: CircleCollider[] = [];
+
+/** Registers the generated tree trunk circle colliders (replaces any previous list). */
+export function setTreeColliders(colliders: CircleCollider[]): void {
+  treeColliders = colliders;
+}
+
+/** Toggles whether a specific 4x4 raised garden bed blocks movement (active when built/unlocked). */
+export function setGardenBedActive(row: number, col: number, active: boolean): void {
+  if (row < 0 || row >= 4 || col < 0 || col >= 4) return;
+  gardenBedColliders[row * 4 + col].active = active;
+}
+
 // ---------- Static Colliders ----------
-// Individual garden beds are intentionally non-colliding so Rowan glides cleanly across the 4x4 plot.
 export const COLLIDERS: WorldCollider[] = [
   // Homestead structures
   { kind: 'aabb', id: 'farmhouse', x: FARMHOUSE_POS.x, z: FARMHOUSE_POS.z, halfW: 3.55, halfD: 2.35 },
@@ -559,6 +645,12 @@ export const COLLIDERS: WorldCollider[] = [
   { kind: 'aabb', id: 'beehive_0', x: BEEHIVE_POSITIONS[0].x, z: BEEHIVE_POSITIONS[0].z, halfW: 0.54, halfD: 0.54 },
   { kind: 'aabb', id: 'beehive_1', x: BEEHIVE_POSITIONS[1].x, z: BEEHIVE_POSITIONS[1].z, halfW: 0.54, halfD: 0.54 },
   { kind: 'circle', id: 'mailbox', x: MAILBOX_POS.x, z: MAILBOX_POS.z, radius: 0.36 },
+
+  // Raised garden beds (4x4 grid)
+  ...gardenBedColliders,
+
+  // Split-rail pastoral fences
+  ...fenceColliders,
 
   // Oakhaven Market Square
   { kind: 'aabb', id: 'market_stall', x: MARKET_STALL_POS.x, z: MARKET_STALL_POS.z, halfW: 1.85, halfD: 1.05 },
@@ -579,9 +671,9 @@ export const COLLIDERS: WorldCollider[] = [
   { kind: 'aabb', id: 'workshop_building', x: WORKSHOP_BUILDING_POS.x, z: WORKSHOP_BUILDING_POS.z, halfW: 3.45, halfD: 2.55 },
   { kind: 'aabb', id: 'workshop_lumber', x: WORKSHOP_LUMBER_POS.x, z: WORKSHOP_LUMBER_POS.z, halfW: 1.25, halfD: 1.45 },
 
-  // Ancient Heart-Tree & Pond
+  // Ancient Heart-Tree & Pond shoreline
   { kind: 'circle', id: 'heart_tree_trunk', x: HEART_TREE_POS.x, z: HEART_TREE_POS.z, radius: 2.25 },
-  { kind: 'circle', id: 'pond_water', x: POND_POS.x, z: POND_POS.z, radius: POND_RADIUS - 0.15, exemptBridge: true },
+  { kind: 'circle', id: 'pond_water', x: POND_POS.x, z: POND_POS.z, radius: POND_RADIUS, exemptBridge: true },
 ];
 
 // ---------- Math Helpers ----------
@@ -769,66 +861,154 @@ export function getZoneAt(x: number, z: number): ZoneDef | null {
 
 const resolvedOut: Vec2 = { x: 0, z: 0 };
 
+function resolveAgainstColliderList(
+  list: WorldCollider[],
+  rx: number,
+  rz: number,
+  r: number,
+  onBridge: boolean
+): void {
+  let x = rx;
+  let z = rz;
+
+  for (let i = 0; i < list.length; i++) {
+    const c = list[i];
+    if (c.kind === 'circle') {
+      if (c.exemptBridge && onBridge) continue;
+      const dx = x - c.x;
+      const dz = z - c.z;
+      const distSq = dx * dx + dz * dz;
+      const minDist = c.radius + r;
+      if (distSq < minDist * minDist) {
+        if (distSq > 1e-10) {
+          const dist = Math.sqrt(distSq);
+          const push = minDist - dist;
+          x += (dx / dist) * push;
+          z += (dz / dist) * push;
+        } else {
+          z += minDist;
+        }
+      }
+    } else if (c.kind === 'aabb') {
+      if (c.active === false) continue;
+      const clampedX = Math.max(c.x - c.halfW, Math.min(x, c.x + c.halfW));
+      const clampedZ = Math.max(c.z - c.halfD, Math.min(z, c.z + c.halfD));
+      const dx = x - clampedX;
+      const dz = z - clampedZ;
+      const distSq = dx * dx + dz * dz;
+      if (distSq < r * r) {
+        if (distSq > 1e-8) {
+          const dist = Math.sqrt(distSq);
+          const push = r - dist;
+          x += (dx / dist) * push;
+          z += (dz / dist) * push;
+        } else {
+          const left = Math.abs(x - (c.x - c.halfW));
+          const right = Math.abs(c.x + c.halfW - x);
+          const top = Math.abs(z - (c.z - c.halfD));
+          const bottom = Math.abs(c.z + c.halfD - z);
+          const m = Math.min(left, right, top, bottom);
+          if (m === left) x = c.x - c.halfW - r;
+          else if (m === right) x = c.x + c.halfW + r;
+          else if (m === top) z = c.z - c.halfD - r;
+          else z = c.z + c.halfD + r;
+        }
+      }
+    } else {
+      // Capsule segment vs circle (exact rotated split-rail fences)
+      const vx = c.bx - c.ax;
+      const vz = c.bz - c.az;
+      const lenSq = vx * vx + vz * vz;
+      const t =
+        lenSq > 1e-6
+          ? Math.max(0, Math.min(1, ((x - c.ax) * vx + (z - c.az) * vz) / lenSq))
+          : 0;
+      const cx = c.ax + t * vx;
+      const cz = c.az + t * vz;
+      const dx = x - cx;
+      const dz = z - cz;
+      const distSq = dx * dx + dz * dz;
+      const minDist = c.radius + r;
+      if (distSq < minDist * minDist) {
+        if (distSq > 1e-10) {
+          const dist = Math.sqrt(distSq);
+          const push = minDist - dist;
+          x += (dx / dist) * push;
+          z += (dz / dist) * push;
+        } else {
+          // Normal perpendicular to segment when centered directly on rail
+          const segLen = Math.sqrt(lenSq) || 1;
+          x += (-vz / segLen) * minDist;
+          z += (vx / segLen) * minDist;
+        }
+      }
+    }
+  }
+
+  resolvedOut.x = x;
+  resolvedOut.z = z;
+}
+
 /**
- * Resolves circle-vs-world-bounds, circle-vs-circle, and circle-vs-AABB collisions,
- * keeping Rowan cleanly outside buildings, props, pond water (unless on bridge), and valley bounds.
- * Returns a fresh `{ x, z }` object (callers outside hot loops may safely store it).
+ * Resolves circle-vs-world-bounds, circle-vs-circle (props, pond shoreline, tree trunks),
+ * circle-vs-AABB (buildings, stalls, raised garden beds), and circle-vs-capsule (fences).
+ * Reuses a shared `{ x, z }` result object to avoid per-frame allocations.
  */
 export function resolveCollisions(x: number, z: number, radius = 0.48): Vec2 {
   let rx = x;
   let rz = z;
   const r = Math.max(0.1, radius);
 
-  for (let pass = 0; pass < 2; pass++) {
+  for (let pass = 0; pass < 3; pass++) {
     const onBridge = isOnBridge(rx, rz);
 
-    for (let i = 0; i < COLLIDERS.length; i++) {
-      const c = COLLIDERS[i];
-      if (c.kind === 'circle') {
-        if (c.exemptBridge && onBridge) continue;
-        const dx = rx - c.x;
-        const dz = rz - c.z;
-        const dist = Math.hypot(dx, dz);
-        const minDist = c.radius + r;
-        if (dist < minDist) {
-          if (dist > 1e-5) {
-            const push = minDist - dist;
-            rx += (dx / dist) * push;
-            rz += (dz / dist) * push;
-          } else {
-            rz += minDist;
-          }
-        }
-      } else {
-        const clampedX = Math.max(c.x - c.halfW, Math.min(rx, c.x + c.halfW));
-        const clampedZ = Math.max(c.z - c.halfD, Math.min(rz, c.z + c.halfD));
-        const dx = rx - clampedX;
-        const dz = rz - clampedZ;
-        const distSq = dx * dx + dz * dz;
-        if (distSq < r * r) {
-          if (distSq > 1e-8) {
-            const dist = Math.sqrt(distSq);
-            const push = r - dist;
-            rx += (dx / dist) * push;
-            rz += (dz / dist) * push;
-          } else {
-            const left = Math.abs(rx - (c.x - c.halfW));
-            const right = Math.abs(c.x + c.halfW - rx);
-            const top = Math.abs(rz - (c.z - c.halfD));
-            const bottom = Math.abs(c.z + c.halfD - rz);
-            const m = Math.min(left, right, top, bottom);
-            if (m === left) rx = c.x - c.halfW - r;
-            else if (m === right) rx = c.x + c.halfW + r;
-            else if (m === top) rz = c.z - c.halfD - r;
-            else rz = c.z + c.halfD + r;
-          }
-        }
-      }
+    resolveAgainstColliderList(COLLIDERS, rx, rz, r, onBridge);
+    rx = resolvedOut.x;
+    rz = resolvedOut.z;
+
+    if (treeColliders.length > 0) {
+      resolveAgainstColliderList(treeColliders, rx, rz, r, onBridge);
+      rx = resolvedOut.x;
+      rz = resolvedOut.z;
     }
 
     // Clamp cleanly inside walkable valley perimeter
     rx = Math.max(WORLD_BOUNDS.minX + r, Math.min(WORLD_BOUNDS.maxX - r, rx));
     rz = Math.max(WORLD_BOUNDS.minZ + r, Math.min(WORLD_BOUNDS.maxZ - r, rz));
+  }
+
+  resolvedOut.x = rx;
+  resolvedOut.z = rz;
+  return resolvedOut;
+}
+
+/**
+ * Moves a circle from `(fromX, fromZ)` by `(dx, dz)` using separate X then Z collision
+ * resolution for smooth, snag-free wall-sliding along fences, buildings, stalls, raised beds,
+ * tree trunks, and the pond shoreline.
+ */
+export function resolveMovement(
+  fromX: number,
+  fromZ: number,
+  dx: number,
+  dz: number,
+  radius = 0.48
+): Vec2 {
+  let rx = fromX;
+  let rz = fromZ;
+
+  if (Math.abs(dx) > 1e-6) {
+    const stepX = resolveCollisions(rx + dx, rz, radius);
+    rx = stepX.x;
+    rz = stepX.z;
+  }
+  if (Math.abs(dz) > 1e-6) {
+    const stepZ = resolveCollisions(rx, rz + dz, radius);
+    rx = stepZ.x;
+    rz = stepZ.z;
+  }
+  if (Math.abs(dx) <= 1e-6 && Math.abs(dz) <= 1e-6) {
+    return resolveCollisions(rx, rz, radius);
   }
 
   resolvedOut.x = rx;
