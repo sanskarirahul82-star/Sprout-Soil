@@ -1547,7 +1547,7 @@ export class UiManager {
         emittedAny = true;
         window.dispatchEvent(
           new CustomEvent('sprout:voice-blip', {
-            detail: { characterId: view.speaker, char },
+            detail: { characterId: view.speaker, char, emotion: view.expression },
           })
         );
       }

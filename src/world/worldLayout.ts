@@ -693,6 +693,239 @@ export const TOWNSFOLK_ROUTES: TownsfolkRouteDef[] = [
       { x: 10.0, z: -76.0 },
     ],
   },
+  {
+    id: 'town_clover',
+    name: 'Clover',
+    coat: '#e09a6c',
+    accent: '#fff3da',
+    hair: '#5c3c28',
+    skin: '#f9e0cc',
+    hat: 'straw',
+    speed: 1.95,
+    pauseSeconds: 1.4,
+    waypoints: [
+      { x: 7.4, z: 3.4 },
+      { x: 11.2, z: 7.2 },
+      { x: 21.5, z: 10.8 },
+      { x: 33.0, z: 11.2 },
+      { x: 43.2, z: 4.8 },
+      { x: 33.0, z: 11.2 },
+      { x: 21.5, z: 10.8 },
+      { x: 11.2, z: 7.2 },
+    ],
+  },
+  {
+    id: 'town_theo',
+    name: 'Theo',
+    coat: '#5a8ab0',
+    accent: '#ffe08a',
+    hair: '#4a3529',
+    skin: '#f2d0b4',
+    hat: 'cap',
+    speed: 2.05,
+    pauseSeconds: 1.5,
+    waypoints: [
+      { x: 93.2, z: 8.6 },
+      { x: 86.2, z: 2.2 },
+      { x: 73.5, z: -2.4 },
+      { x: 58.2, z: 0.8 },
+      { x: 49.0, z: 3.8 },
+      { x: 58.2, z: 0.8 },
+      { x: 73.5, z: -2.4 },
+      { x: 86.2, z: 2.2 },
+    ],
+  },
+];
+
+// ---------- Cozy Roadside Props Between Homestead, Bridge & Oakhaven Market ----------
+export interface LowStoneWallDef {
+  x: number;
+  z: number;
+  rotY: number;
+  length: number;
+}
+
+export interface RoadsidePropDef {
+  x: number;
+  z: number;
+  rotY?: number;
+  scale?: number;
+}
+
+export interface MarketAwningDef {
+  x: number;
+  z: number;
+  rotY: number;
+  width: number;
+  depth: number;
+  stripeA: string;
+  stripeB: string;
+}
+
+export interface PennantLineDef {
+  ax: number;
+  az: number;
+  bx: number;
+  bz: number;
+  height?: number;
+  sag?: number;
+  flags?: number;
+}
+
+export interface DirectionalSignDef {
+  x: number;
+  z: number;
+  rotY: number;
+  arrows: Array<{ dir: 'left' | 'right'; y: number; color?: string }>;
+}
+
+/** Low mossy dry-stone walls lining bends from Homestead -> Brook Bridge -> Market. */
+export const LOW_STONE_WALLS: LowStoneWallDef[] = [
+  { x: 11.4, z: 3.8, rotY: -0.22, length: 3.6 },
+  { x: 16.4, z: 12.6, rotY: -0.34, length: 4.0 },
+  { x: 24.4, z: 14.8, rotY: -0.14, length: 3.8 },
+  { x: 35.8, z: 5.4, rotY: 0.42, length: 3.4 },
+  { x: 41.2, z: 1.6, rotY: 0.56, length: 3.0 },
+  { x: 56.2, z: 6.4, rotY: -0.44, length: 3.4 },
+  { x: 64.2, z: 2.2, rotY: -0.22, length: 3.8 },
+  { x: 71.2, z: -6.4, rotY: 0.14, length: 4.0 },
+  { x: 80.2, z: 4.2, rotY: -0.36, length: 3.6 },
+  { x: 86.4, z: -1.8, rotY: -0.28, length: 3.2 },
+];
+
+/** Wooden oak barrels clustered near gates, bridge landings, cottages & market road. */
+export const ROADSIDE_BARRELS: RoadsidePropDef[] = [
+  { x: 7.4, z: 9.2, scale: 1.0 },
+  { x: 8.2, z: 9.6, scale: 0.92 },
+  { x: 21.8, z: 6.8, scale: 1.02 },
+  { x: 22.6, z: 6.5, scale: 0.88 },
+  { x: 34.4, z: 14.4, scale: 1.0 },
+  { x: 43.8, z: 6.8, scale: 1.02 },
+  { x: 44.5, z: 7.3, scale: 0.9 },
+  { x: 54.4, z: 6.2, scale: 1.04 },
+  { x: 60.8, z: -5.4, scale: 0.98 },
+  { x: 61.6, z: -5.2, scale: 0.86 },
+  { x: 76.2, z: 1.8, scale: 1.0 },
+  { x: 84.4, z: 5.2, scale: 1.02 },
+  { x: 85.2, z: 5.6, scale: 0.9 },
+];
+
+/** Cozy wooden flower boxes overflowing with blooms flanking roads and benches. */
+export const ROADSIDE_FLOWER_BOXES: RoadsidePropDef[] = [
+  { x: 3.6, z: 9.2, rotY: 0.12 },
+  { x: 12.2, z: 10.6, rotY: -0.34 },
+  { x: 19.6, z: 12.8, rotY: -0.22 },
+  { x: 29.8, z: 15.2, rotY: 0.08 },
+  { x: 38.6, z: 12.6, rotY: 0.48 },
+  { x: 43.8, z: 0.4, rotY: 0.52 },
+  { x: 54.6, z: 0.6, rotY: -0.42 },
+  { x: 63.0, z: -3.6, rotY: -0.22 },
+  { x: 69.6, z: 0.8, rotY: 0.18 },
+  { x: 78.6, z: -2.6, rotY: -0.3 },
+  { x: 84.8, z: -0.8, rotY: -0.26 },
+  { x: 90.6, z: 10.2, rotY: 0.35 },
+  { x: 97.4, z: 10.2, rotY: -0.35 },
+];
+
+/** Warm golden cylindrical hay bales tucked in the sunny pastures along the road. */
+export const ROADSIDE_HAY_BALES: RoadsidePropDef[] = [
+  { x: 15.8, z: 2.8, rotY: 0.4 },
+  { x: 17.2, z: 2.2, rotY: -0.25 },
+  { x: 25.4, z: 7.4, rotY: 0.72 },
+  { x: 27.0, z: 7.0, rotY: 0.15 },
+  { x: 31.8, z: 6.4, rotY: -0.5 },
+  { x: 66.8, z: -6.8, rotY: 0.32 },
+  { x: 68.4, z: -6.4, rotY: -0.4 },
+  { x: 74.2, z: -6.8, rotY: 0.55 },
+  { x: 81.2, z: -4.4, rotY: 0.18 },
+];
+
+/** Flat mossy stepping stones linking the road to cottages, bridge banks & benches. */
+export const STEPPING_STONES: RoadsidePropDef[] = [
+  // Spur to garden bench
+  { x: 3.4, z: -3.2, scale: 0.85 },
+  { x: 4.5, z: -3.1, scale: 0.92 },
+  { x: 5.4, z: -3.2, scale: 0.82 },
+  // Brook cottage garden path
+  { x: 34.4, z: 13.8, scale: 0.9 },
+  { x: 34.9, z: 15.0, scale: 0.95 },
+  { x: 35.3, z: 16.0, scale: 0.86 },
+  // East road cottage garden path
+  { x: 63.0, z: -2.4, scale: 0.88 },
+  { x: 63.6, z: -4.0, scale: 0.94 },
+  { x: 64.1, z: -5.4, scale: 0.86 },
+  // West bridge overlook steps
+  { x: 43.2, z: 2.6, scale: 0.88 },
+  { x: 44.1, z: 1.8, scale: 0.84 },
+  // Market plaza bench trail
+  { x: 93.8, z: 7.4, scale: 0.9 },
+  { x: 94.0, z: 8.6, scale: 0.95 },
+  { x: 94.0, z: 9.6, scale: 0.86 },
+  // Cozy pasture shortcut stones along Homestead -> Market bend
+  { x: 12.8, z: 7.6, scale: 0.78 },
+  { x: 14.0, z: 8.2, scale: 0.82 },
+  { x: 23.0, z: 10.6, scale: 0.8 },
+  { x: 24.4, z: 11.2, scale: 0.84 },
+  { x: 57.6, z: 1.8, scale: 0.82 },
+  { x: 59.0, z: 1.2, scale: 0.86 },
+];
+
+/** Draped cloth market awnings framing the wayside rest spot & Market entrance. */
+export const MARKET_CLOTH_AWNINGS: MarketAwningDef[] = [
+  { x: 31.8, z: 15.6, rotY: -0.35, width: 3.4, depth: 2.0, stripeA: '#df7857', stripeB: '#fff4df' },
+  { x: 60.4, z: -6.8, rotY: 0.25, width: 3.2, depth: 1.9, stripeA: '#5f9e7e', stripeB: '#fff4df' },
+  { x: 84.2, z: 4.8, rotY: -0.28, width: 3.4, depth: 2.0, stripeA: '#5b8fb9', stripeB: '#fff4df' },
+];
+
+/** Hanging festival pennant flag lines strung overhead across key valley thresholds. */
+export const PENNANT_LINES: PennantLineDef[] = [
+  // Homestead east exit arch
+  { ax: 8.4, az: 3.8, bx: 10.4, bz: 8.8, height: 3.4, sag: 0.45, flags: 7 },
+  // West side of Meadow Brook Bridge
+  { ax: 44.2, az: 1.4, bx: 44.2, bz: 6.2, height: 3.4, sag: 0.4, flags: 7 },
+  // East side of Meadow Brook Bridge
+  { ax: 53.8, az: 1.4, bx: 53.8, bz: 6.2, height: 3.4, sag: 0.4, flags: 7 },
+  // Oakhaven Market Square welcome banner
+  { ax: 85.4, az: -0.2, bx: 87.2, bz: 5.4, height: 3.6, sag: 0.48, flags: 8 },
+];
+
+/** Directional wooden arrow signposts along the Homestead -> Bridge -> Market road. */
+export const DIRECTIONAL_SIGNPOSTS: DirectionalSignDef[] = [
+  {
+    x: 11.8,
+    z: 8.8,
+    rotY: -0.3,
+    arrows: [
+      { dir: 'right', y: 1.32, color: '#e6be7e' },
+      { dir: 'left', y: 0.98, color: '#cfa266' },
+    ],
+  },
+  {
+    x: 34.8,
+    z: 7.4,
+    rotY: 0.35,
+    arrows: [
+      { dir: 'right', y: 1.35, color: '#e6be7e' },
+      { dir: 'left', y: 1.0, color: '#d4a86e' },
+    ],
+  },
+  {
+    x: 56.2,
+    z: 2.2,
+    rotY: -0.35,
+    arrows: [
+      { dir: 'right', y: 1.34, color: '#e6be7e' },
+      { dir: 'left', y: 1.0, color: '#d4a86e' },
+    ],
+  },
+  {
+    x: 78.6,
+    z: 2.4,
+    rotY: -0.22,
+    arrows: [
+      { dir: 'right', y: 1.32, color: '#e6be7e' },
+    ],
+  },
 ];
 
 // ---------- Split-Rail Pastoral Fences (Single Source of Truth for Mesh & Colliders) ----------
@@ -916,6 +1149,93 @@ export const COLLIDERS: WorldCollider[] = [
   // Ancient Heart-Tree & Pond shoreline
   { kind: 'circle', id: 'heart_tree_trunk', x: HEART_TREE_POS.x, z: HEART_TREE_POS.z, radius: 2.25 },
   { kind: 'circle', id: 'pond_water', x: POND_POS.x, z: POND_POS.z, radius: POND_RADIUS, exemptBridge: true },
+
+  // Cozy roadside low stone walls (capsule, low & jumpable)
+  ...LOW_STONE_WALLS.map((w, idx) => {
+    const half = w.length * 0.5;
+    const c = Math.cos(w.rotY);
+    const s = Math.sin(w.rotY);
+    return {
+      kind: 'capsule' as const,
+      id: `stone_wall_${idx}`,
+      ax: w.x - half * c,
+      az: w.z + half * s,
+      bx: w.x + half * c,
+      bz: w.z - half * s,
+      radius: 0.34,
+      jumpable: true,
+      height: 0.72,
+    };
+  }),
+
+  // Roadside wooden barrels
+  ...ROADSIDE_BARRELS.map((b, idx) => ({
+    kind: 'circle' as const,
+    id: `road_barrel_${idx}`,
+    x: b.x,
+    z: b.z,
+    radius: 0.36 * (b.scale ?? 1),
+    jumpable: true,
+    height: 0.78,
+  })),
+
+  // Roadside flower boxes
+  ...ROADSIDE_FLOWER_BOXES.map((f, idx) => ({
+    kind: 'circle' as const,
+    id: `road_flowerbox_${idx}`,
+    x: f.x,
+    z: f.z,
+    radius: 0.56,
+    jumpable: true,
+    height: 0.62,
+  })),
+
+  // Roadside hay bales
+  ...ROADSIDE_HAY_BALES.map((h, idx) => ({
+    kind: 'circle' as const,
+    id: `road_hay_${idx}`,
+    x: h.x,
+    z: h.z,
+    radius: 0.68,
+    jumpable: true,
+    height: 0.92,
+  })),
+
+  // Market cloth awning corner posts
+  ...MARKET_CLOTH_AWNINGS.flatMap((a, idx) => {
+    const c = Math.cos(a.rotY);
+    const s = Math.sin(a.rotY);
+    const hw = a.width * 0.5 - 0.14;
+    const hd = a.depth * 0.5 - 0.14;
+    const corners: Array<[number, number]> = [
+      [-hw, -hd],
+      [hw, -hd],
+      [-hw, hd],
+      [hw, hd],
+    ];
+    return corners.map(([lx, lz], ci) => ({
+      kind: 'circle' as const,
+      id: `awning_${idx}_post_${ci}`,
+      x: a.x + lx * c + lz * s,
+      z: a.z - lx * s + lz * c,
+      radius: 0.16,
+    }));
+  }),
+
+  // Hanging pennant line end poles
+  ...PENNANT_LINES.flatMap((p, idx) => [
+    { kind: 'circle' as const, id: `pennant_${idx}_a`, x: p.ax, z: p.az, radius: 0.14 },
+    { kind: 'circle' as const, id: `pennant_${idx}_b`, x: p.bx, z: p.bz, radius: 0.14 },
+  ]),
+
+  // Directional wooden arrow signposts
+  ...DIRECTIONAL_SIGNPOSTS.map((d, idx) => ({
+    kind: 'circle' as const,
+    id: `dir_sign_${idx}`,
+    x: d.x,
+    z: d.z,
+    radius: 0.22,
+  })),
 ];
 
 // ---------- Math Helpers ----------
