@@ -6,6 +6,7 @@ import {
   type FallbackHumanoidRig,
   type FallbackHumanoidStyle,
   type LoadedCharacterHandle,
+  type OutfitColorOverride,
 } from './characterModelLoader';
 import { getBlobShadowMaterial } from './toonMaterials';
 import {
@@ -23,7 +24,9 @@ interface FigureEntry {
   bubble: THREE.Sprite;
   hitMesh: THREE.Mesh;
   basePos: THREE.Vector3;
+  currentPos: THREE.Vector3;
   baseYaw: number;
+  currentYaw: number;
   phase: number;
   bubbleColor: string;
   bubbleSymbol: string;
@@ -42,6 +45,8 @@ interface TownsfolkWalker {
   phase: number;
 }
 
+const MEI_FARM_VISIT_SPOT = { x: 2.35, z: 4.85, yaw: -Math.PI * 0.65 };
+
 const VILLAGER_STYLE: Record<
   VillagerId,
   {
@@ -55,78 +60,102 @@ const VILLAGER_STYLE: Record<
 > = {
   mei: {
     modelUrl: './models/mei.glb',
-    targetHeight: 1.56,
-    tint: '#e9ffe8',
-    rim: '#c8f7c5',
+    targetHeight: 1.7,
+    tint: '#f3fff2',
+    rim: '#d4f7cf',
     symbol: '♥',
     fallback: {
-      skin: '#fae1cf',
-      hair: '#3b5245',
-      outfit: '#66a674',
-      accent: '#ebf7de',
-      trousers: '#4e7556',
-      boots: '#694732',
-      hat: 'none',
-      rimColor: '#d7ffd4',
+      skin: '#fae2cf',
+      hair: '#3a5244',
+      eyeColor: '#486e56',
+      blushColor: 'rgba(242, 142, 140, 0.48)',
+      outfit: '#619e72',
+      accent: '#f5efe0',
+      trousers: '#51735a',
+      boots: '#6c4732',
+      skirt: true,
+      apron: true,
+      hairStyle: 'wavy_bob',
+      hat: 'flower_pin',
+      hatColor: '#f2cb68',
+      rimColor: '#e2ffd9',
       heightScale: 0.96,
+      slender: true,
     },
   },
   barnaby: {
     modelUrl: './models/barnaby.glb',
-    targetHeight: 1.66,
-    tint: '#fff1dc',
-    rim: '#ffd5a3',
+    targetHeight: 1.7,
+    tint: '#fff3e0',
+    rim: '#ffd9aa',
     symbol: '!',
     fallback: {
-      skin: '#f0cbb0',
-      hair: '#6e452a',
-      outfit: '#cc7b3d',
-      accent: '#f5e4bc',
-      trousers: '#5e4532',
-      boots: '#473121',
+      skin: '#efd0b5',
+      hair: '#6b4228',
+      eyeColor: '#4f3a2b',
+      blushColor: 'rgba(220, 128, 110, 0.25)',
+      outfit: '#bf7239',
+      accent: '#f0e0be',
+      trousers: '#554132',
+      boots: '#432d1f',
+      apron: true,
+      hairStyle: 'short_neat',
       hat: 'cap',
-      hatColor: '#5c4530',
-      rimColor: '#ffe0b3',
+      hatColor: '#58412f',
+      rimColor: '#ffe3bd',
       heightScale: 1.03,
       broadShoulders: true,
+      slender: false,
+      beard: true,
     },
   },
   sora: {
     modelUrl: './models/sora.glb',
-    targetHeight: 1.58,
-    tint: '#fff5e0',
-    rim: '#ffefb8',
+    targetHeight: 1.7,
+    tint: '#fff7e6',
+    rim: '#fff0bf',
     symbol: '★',
     fallback: {
-      skin: '#fbe6d6',
-      hair: '#5064a6',
-      outfit: '#eaba58',
-      accent: '#4a4f7d',
-      trousers: '#3e4469',
+      skin: '#fbe7d7',
+      hair: '#485c94',
+      eyeColor: '#48598a',
+      blushColor: 'rgba(242, 148, 152, 0.4)',
+      outfit: '#e2b254',
+      accent: '#41476e',
+      trousers: '#3a4061',
       boots: '#5c3c28',
-      hat: 'ears',
-      hatColor: '#eaba58',
-      rimColor: '#fff0be',
+      skirt: true,
+      scarf: true,
+      hairStyle: 'ponytail',
+      hat: 'ribbon',
+      hatColor: '#d96a62',
+      rimColor: '#fff2c7',
       heightScale: 0.98,
+      slender: true,
     },
   },
   kiki: {
     modelUrl: './models/kiki.glb',
-    targetHeight: 1.52,
-    tint: '#ffeef2',
-    rim: '#ffd1de',
+    targetHeight: 1.7,
+    tint: '#fff0f4',
+    rim: '#ffd6e2',
     symbol: '♥',
     fallback: {
-      skin: '#f6d6c1',
-      hair: '#a64b5e',
-      outfit: '#dc6d87',
-      accent: '#fff3d6',
-      trousers: '#694552',
-      boots: '#593728',
+      skin: '#f6d8c3',
+      hair: '#964356',
+      eyeColor: '#7a3f4e',
+      blushColor: 'rgba(245, 138, 150, 0.45)',
+      outfit: '#d16982',
+      accent: '#fff2d8',
+      trousers: '#61414e',
+      boots: '#573628',
+      skirt: true,
+      hairStyle: 'beret_bob',
       hat: 'beret',
-      hatColor: '#d94d5b',
-      rimColor: '#ffd9e3',
+      hatColor: '#c94c5b',
+      rimColor: '#ffe0e8',
       heightScale: 0.94,
+      slender: true,
     },
   },
 };
@@ -170,7 +199,7 @@ function makeBubbleSprite(color: string, symbol: string): THREE.Sprite {
       depthWrite: false,
     })
   );
-  spr.scale.set(0.64, 0.64, 1);
+  spr.scale.set(0.62, 0.62, 1);
   return spr;
 }
 
@@ -182,8 +211,9 @@ function shortestAngleDiff(from: number, to: number): number {
 
 /**
  * Manages named villagers (Mei, Barnaby, Sora, Kiki) and wandering townsfolk.
- * Each character loads its dedicated `.glb` via CharacterModelLoader (GLTFLoader + AnimationMixer)
- * while showing an articulated low-poly humanoid fallback rig immediately.
+ * Each hero villager supports drop-in `.glb` models normalized to `1.7` world units tall,
+ * while displaying the built-in stylized 5.5-head humanoid rig with painted faces & sculpted hair.
+ * Also supports Mei's Walk Together companion mode and post-story farm visits.
  */
 export class VillagerFigures {
   public readonly group = new THREE.Group();
@@ -193,6 +223,10 @@ export class VillagerFigures {
   private readonly geometries: THREE.BufferGeometry[] = [];
   private readonly materials: THREE.Material[] = [];
   private disposed = false;
+
+  private walkTogetherActive = false;
+  private meiVisitingFarm = false;
+  private readonly meiTargetPos = new THREE.Vector3();
 
   constructor() {
     this.group.name = 'villagers';
@@ -206,7 +240,7 @@ export class VillagerFigures {
       return m;
     };
 
-    const shadowGeo = trackGeo(new THREE.PlaneGeometry(1.12, 1.12));
+    const shadowGeo = trackGeo(new THREE.PlaneGeometry(1.06, 1.06));
     const shadowMat = getBlobShadowMaterial();
 
     // ---------- 4 Named Hero Villagers ----------
@@ -229,12 +263,13 @@ export class VillagerFigures {
       const fallback = buildFallbackHumanoidRig(s.fallback);
       g.add(fallback.group);
 
+      const heightVisual = s.targetHeight * (s.fallback.heightScale ?? 1);
       const bubble = makeBubbleSprite(s.fallback.outfit, s.symbol);
-      bubble.position.set(0, s.targetHeight + 0.56, 0);
+      bubble.position.set(0, heightVisual + 0.45, 0);
       g.add(bubble);
 
       const hitMesh = new THREE.Mesh(
-        trackGeo(new THREE.CylinderGeometry(0.62, 0.62, 1.95, 8)),
+        trackGeo(new THREE.CylinderGeometry(0.58, 0.58, 1.95, 8)),
         trackMat(new THREE.MeshBasicMaterial({ visible: false }))
       );
       hitMesh.position.y = 0.97;
@@ -244,6 +279,7 @@ export class VillagerFigures {
       this.group.add(g);
       this.hitMeshes.push(hitMesh);
 
+      const basePos = new THREE.Vector3(spot.x, groundY, spot.z);
       const entry: FigureEntry = {
         id,
         group: g,
@@ -251,8 +287,10 @@ export class VillagerFigures {
         loaded: null,
         bubble,
         hitMesh,
-        basePos: new THREE.Vector3(spot.x, groundY, spot.z),
+        basePos,
+        currentPos: basePos.clone(),
         baseYaw: spot.yaw,
+        currentYaw: spot.yaw,
         phase: idx * 1.4,
         bubbleColor: s.fallback.outfit,
         bubbleSymbol: s.symbol,
@@ -263,7 +301,7 @@ export class VillagerFigures {
         url: s.modelUrl,
         targetHeight: s.targetHeight,
         rimColor: s.rim,
-        rimStrength: 0.28,
+        rimStrength: 0.24,
         colorTint: s.tint,
       })
         .then((handle) => {
@@ -274,15 +312,15 @@ export class VillagerFigures {
           entry.loaded = handle;
           entry.fallback.group.visible = false;
           entry.group.add(handle.root);
-          handle.setAnimation('idle', 0.92 + idx * 0.06);
+          handle.setAnimation('idle', 0.94 + idx * 0.04);
           handle.update(idx * 0.35);
         })
         .catch(() => {
-          // Keep articulated fallback rig active
+          // Keep stylized 5.5-head fallback rig active cleanly
         });
     });
 
-    // ---------- 8 Wandering Background Townsfolk ----------
+    // ---------- 8 Wandering Background Townsfolk (stylized 5.5-head humanoids) ----------
     TOWNSFOLK_ROUTES.forEach((route, idx) => {
       const start = route.waypoints[0];
       const next = route.waypoints[1] ?? start;
@@ -295,7 +333,7 @@ export class VillagerFigures {
       const shadow = new THREE.Mesh(shadowGeo, shadowMat);
       shadow.rotation.x = -Math.PI / 2;
       shadow.position.y = 0.032;
-      shadow.scale.setScalar(0.92);
+      shadow.scale.setScalar(0.9);
       g.add(shadow);
 
       const fallback = buildFallbackHumanoidRig({
@@ -305,9 +343,12 @@ export class VillagerFigures {
         accent: route.accent,
         trousers: '#4d4742',
         boots: '#523824',
+        skirt: idx % 2 === 1,
+        hairStyle: idx % 3 === 0 ? 'short_neat' : idx % 3 === 1 ? 'wavy_bob' : 'classic',
         hat: route.hat === 'none' ? 'none' : route.hat,
         hatColor: route.hat === 'straw' ? '#e5c16c' : route.accent,
-        heightScale: 0.9,
+        heightScale: 0.94 + (idx % 3) * 0.03,
+        slender: idx % 2 === 1,
       });
       g.add(fallback.group);
       this.group.add(g);
@@ -325,40 +366,35 @@ export class VillagerFigures {
         phase: idx * 1.7,
       };
       this.townsfolk.push(walker);
-
-      const modelNum = (idx % 6) + 1;
-      void CharacterModelLoader.loadCharacter({
-        url: `./models/townsfolk_${modelNum}.glb`,
-        targetHeight: 1.44 + (idx % 3) * 0.04,
-        rimColor: '#fff0d4',
-        rimStrength: 0.2,
-      })
-        .then((handle) => {
-          if (this.disposed) {
-            handle.dispose();
-            return;
-          }
-          walker.loaded = handle;
-          walker.fallback.group.visible = false;
-          walker.group.add(handle.root);
-          handle.setAnimation('walk', 0.85);
-          handle.update(idx * 0.2);
-        })
-        .catch(() => {
-          // Keep articulated fallback rig active
-        });
     });
+  }
+
+  public setMeiOutfitColors(override: OutfitColorOverride): void {
+    const mei = this.entries.find((e) => e.id === 'mei');
+    mei?.fallback.setOutfitColors(override);
+  }
+
+  public setWalkTogether(active: boolean): void {
+    this.walkTogetherActive = active;
+  }
+
+  public isWalkingTogether(): boolean {
+    return this.walkTogetherActive;
+  }
+
+  public setMeiVisitingFarm(visiting: boolean): void {
+    this.meiVisitingFarm = visiting;
   }
 
   public getPosition(id: VillagerId): THREE.Vector3 {
     for (let i = 0; i < this.entries.length; i++) {
-      if (this.entries[i].id === id) return this.entries[i].basePos;
+      if (this.entries[i].id === id) return this.entries[i].currentPos;
     }
     return new THREE.Vector3();
   }
 
   public getVillagerPositions(): { id: VillagerId; pos: THREE.Vector3 }[] {
-    return this.entries.map((e) => ({ id: e.id, pos: e.basePos }));
+    return this.entries.map((e) => ({ id: e.id, pos: e.currentPos }));
   }
 
   public setBubbleVisible(id: VillagerId, visible: boolean): void {
@@ -385,21 +421,83 @@ export class VillagerFigures {
     }
   }
 
-  public update(elapsed: number, dt = 0.016): void {
+  public update(
+    elapsed: number,
+    dt = 0.016,
+    playerPos?: THREE.Vector3,
+    playerYaw = Math.PI
+  ): void {
     const safeDt = Math.min(dt, 0.06);
 
-    // Named hero villagers gentle idle animation
     for (let i = 0; i < this.entries.length; i++) {
       const e = this.entries[i];
+      let movingSpeedRatio = 0;
+
+      if (e.id === 'mei' && this.walkTogetherActive && playerPos) {
+        // Walk cozy side-by-side just to Rowan's right so they fit under the shared umbrella
+        const rightX = Math.cos(playerYaw);
+        const rightZ = -Math.sin(playerYaw);
+        const backX = -Math.sin(playerYaw);
+        const backZ = -Math.cos(playerYaw);
+        this.meiTargetPos.set(
+          playerPos.x + rightX * 0.88 + backX * 0.16,
+          0,
+          playerPos.z + rightZ * 0.88 + backZ * 0.16
+        );
+        const dx = this.meiTargetPos.x - e.currentPos.x;
+        const dz = this.meiTargetPos.z - e.currentPos.z;
+        const dist = Math.hypot(dx, dz);
+
+        if (dist > 0.14) {
+          const speed = dist > 3.2 ? 6.8 : Math.min(5.2, Math.max(1.2, dist * 4.5));
+          const step = Math.min(dist, speed * safeDt);
+          e.currentPos.x += (dx / dist) * step;
+          e.currentPos.z += (dz / dist) * step;
+          const targetYaw = Math.atan2(dx, dz);
+          e.currentYaw += shortestAngleDiff(e.currentYaw, targetYaw) * Math.min(1, safeDt * 10);
+          movingSpeedRatio = THREE.MathUtils.clamp(speed / 5.2, 0.25, 1.2);
+        } else {
+          e.currentYaw += shortestAngleDiff(e.currentYaw, playerYaw) * Math.min(1, safeDt * 6);
+        }
+
+        e.currentPos.y = getTerrainHeight(e.currentPos.x, e.currentPos.z);
+        e.group.position.copy(e.currentPos);
+        e.group.rotation.y = e.currentYaw;
+      } else if (e.id === 'mei' && this.meiVisitingFarm) {
+        e.currentPos.set(
+          MEI_FARM_VISIT_SPOT.x,
+          getTerrainHeight(MEI_FARM_VISIT_SPOT.x, MEI_FARM_VISIT_SPOT.z),
+          MEI_FARM_VISIT_SPOT.z
+        );
+        e.currentYaw = MEI_FARM_VISIT_SPOT.yaw;
+        e.group.position.copy(e.currentPos);
+        e.group.rotation.y = e.currentYaw;
+      } else {
+        e.currentPos.copy(e.basePos);
+        e.currentYaw = e.baseYaw;
+        e.group.position.copy(e.currentPos);
+        e.group.rotation.y = e.currentYaw;
+      }
+
       if (e.loaded) {
-        e.loaded.setAnimation('idle', 0.94 + i * 0.04);
+        if (movingSpeedRatio > 0.9) {
+          e.loaded.setAnimation('run', 1.0);
+        } else if (movingSpeedRatio > 0.1) {
+          e.loaded.setAnimation('walk', THREE.MathUtils.clamp(movingSpeedRatio * 1.1, 0.75, 1.35));
+        } else {
+          e.loaded.setAnimation('idle', 0.94 + i * 0.04);
+        }
         e.loaded.update(safeDt);
       } else {
-        e.fallback.update(safeDt, 0, elapsed, e.phase);
+        const animState =
+          movingSpeedRatio > 0.9 ? 'run' : movingSpeedRatio > 0.1 ? 'walk' : 'idle';
+        e.fallback.update(safeDt, movingSpeedRatio, elapsed, e.phase, animState);
       }
+
       if (e.bubble.visible) {
-        const baseY = VILLAGER_STYLE[e.id].targetHeight + 0.56;
-        e.bubble.position.y = baseY + Math.sin(elapsed * 3.2 + e.phase) * 0.08;
+        const s = VILLAGER_STYLE[e.id];
+        const baseY = s.targetHeight * (s.fallback.heightScale ?? 1) + 0.45;
+        e.bubble.position.y = baseY + Math.sin(elapsed * 3.2 + e.phase) * 0.07;
       }
     }
 
@@ -417,7 +515,7 @@ export class VillagerFigures {
           w.loaded.setAnimation('idle', 0.95);
           w.loaded.update(safeDt);
         } else {
-          w.fallback.update(safeDt, 0, elapsed, w.phase);
+          w.fallback.update(safeDt, 0, elapsed, w.phase, 'idle');
         }
         continue;
       }
@@ -437,12 +535,12 @@ export class VillagerFigures {
       w.group.position.set(w.posX, getTerrainHeight(w.posX, w.posZ), w.posZ);
       w.group.rotation.y = w.yaw;
 
-      const speedRatio = THREE.MathUtils.clamp(w.route.speed / 2.2, 0.5, 1.1);
+      const speedRatio = THREE.MathUtils.clamp(w.route.speed / 2.2, 0.45, 1.0);
       if (w.loaded) {
         w.loaded.setAnimation('walk', speedRatio * 0.95);
         w.loaded.update(safeDt);
       } else {
-        w.fallback.update(safeDt, speedRatio * 0.75, elapsed, w.phase);
+        w.fallback.update(safeDt, speedRatio * 0.72, elapsed, w.phase, 'walk');
       }
     }
   }

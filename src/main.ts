@@ -13,6 +13,14 @@ import {
   consumeGiftItem,
   findBestGiftForVillager,
 } from './story/phase3Data';
+import {
+  DEVELOPER_DRAMA_SCRIPT,
+  STARGAZING_DATE_SCRIPT,
+  buildMeiFarmVisitScript,
+  checkAndUnlockPolaroids,
+  determineEnding,
+  getCoupleOutfit,
+} from './story/phase3bData';
 import { StoryEngine, type StoryEffects } from './story/storyEngine';
 import { tickSimulation } from './systems/automation';
 import { AudioManager } from './systems/audio';
@@ -56,8 +64,10 @@ import {
   hydrateState,
   seasonLabel,
 } from './systems/state';
-import type { GameState, VillagerId, ZoneId } from './systems/types';
+import type { CoupleOutfitId, GameState, VillagerId, ZoneId } from './systems/types';
 import type { MiniGameResult } from './ui/miniGames';
+import { openPhase3BModal } from './ui/phase3bModal';
+import { openPieBakingScene } from './ui/pieBakingScene';
 import { UiManager } from './ui/uiManager';
 import { SceneManager, type WorldTapTarget } from './world/SceneManager';
 import type { InteractTarget } from './world/interactionSystem';
@@ -117,12 +127,16 @@ const story = new StoryEngine(
 function syncStoryUnlocks(silent = false): void {
   const newPages = checkAndUnlockJournalPages(state);
   const newLetters = checkAndDeliverMilestoneLetters(state);
+  const newPolaroids = checkAndUnlockPolaroids(state);
   if (!silent) {
     for (const page of newPages) {
       ui.showToast(`Found Grandmother's Journal Page ${page.pageNumber}: ${page.title}!`);
     }
     for (const letter of newLetters) {
       ui.showToast(`New handwritten letter from ${VILLAGERS[letter.from].name} in your Mailbox!`);
+    }
+    for (const pol of newPolaroids) {
+      ui.showToast(`📸 Memory Polaroid unlocked: ${pol.title}!`);
     }
   }
 }
@@ -167,7 +181,13 @@ function applyStoryEffects(effects: StoryEffects): void {
     addPersonalityTrait(state, effects.trait, 1);
   }
   if (effects.flag) {
-    state.storyFlags[effects.flag] = true;
+    if (effects.flag === 'request_walk_together') {
+      state.walkingWithMei = true;
+      sceneManager.setWalkTogether(true);
+      ui.showToast('Mei is walking with you! 💕');
+    } else {
+      state.storyFlags[effects.flag] = true;
+    }
   }
   if (effects.weather) {
     state.weather = effects.weather;
@@ -179,6 +199,102 @@ function applyStoryEffects(effects: StoryEffects): void {
 
 // 4. Scene Manager, Exploration State & UI Manager
 const sceneManager = new SceneManager(canvas, state, (target) => handleWorldTap(target));
+
+// Restore Phase 3B Couple Outfit & Walk Together state
+const initialOutfit = getCoupleOutfit(state.coupleOutfit);
+sceneManager.applyCoupleOutfit(initialOutfit.rowan, initialOutfit.mei);
+sceneManager.setWalkTogether(state.walkingWithMei);
+
+function applyAndSaveCoupleOutfit(id: CoupleOutfitId): void {
+  const def = getCoupleOutfit(id);
+  state.coupleOutfit = def.id;
+  sceneManager.applyCoupleOutfit(def.rowan, def.mei);
+  ui.showToast(`Wearing couple outfit: ${def.name}`);
+  saveGame(state);
+}
+
+function openRomanceScrapbook(): void {
+  openPhase3BModal(state, {
+    isWalkingTogether: () => sceneManager.isWalkingTogether(),
+    onToggleWalkTogether: () => {
+      const next = !sceneManager.isWalkingTogether();
+      state.walkingWithMei = next;
+      sceneManager.setWalkTogether(next);
+      if (next && (state.weather === 'rain' || state.weather === 'drizzle')) {
+        state.storyFlags.walked_in_rain = true;
+        ui.showToast('Sharing an umbrella with Mei in the rain! ☂️');
+      } else {
+        ui.showToast(next ? 'Mei joined your walk! 💕' : 'Mei headed back to her spot.');
+      }
+      syncStoryUnlocks();
+      sceneManager.syncState(state);
+      saveGame(state);
+    },
+    onStartStargazingDate: () => {
+      audio.playHeartUp();
+      story.startScript(STARGAZING_DATE_SCRIPT, () => {
+        syncStoryUnlocks();
+        sceneManager.syncState(state);
+        saveGame(state);
+      });
+    },
+    onStartPieBaking: () => {
+      openPieBakingScene((outcome) => {
+        state.piesBaked += 1;
+        state.coins += outcome.coins;
+        state.stats.totalCoinsEarned += outcome.coins;
+        state.stats.lifetimeCoinsEarned += outcome.coins;
+        const leveled = addVillagerXp(state, 'mei', outcome.hearts);
+        if (leveled) {
+          ui.showToast(`Mei reached ♥${state.villagers.mei.hearts}!`);
+        }
+        audio.playHeartUp();
+        void hapticSparkle();
+        syncStoryUnlocks();
+        sceneManager.syncState(state);
+        saveGame(state);
+      });
+    },
+    onStartDeveloperDrama: () => {
+      story.startScript(DEVELOPER_DRAMA_SCRIPT, () => {
+        syncStoryUnlocks();
+        sceneManager.syncState(state);
+        saveGame(state);
+      });
+    },
+    onViewEnding: () => {
+      const ending = determineEnding(state);
+      state.endingId = ending.id;
+      if (!state.unlockedEndings.includes(ending.id)) {
+        state.unlockedEndings.push(ending.id);
+      }
+      audio.playHeartUp();
+      ui.showToast(`Ending sealed: ${ending.title} ${ending.badge}`);
+      saveGame(state);
+    },
+    onSelectOutfit: (id) => applyAndSaveCoupleOutfit(id),
+  });
+}
+
+// Sleek floating quick-access button for Rowan & Mei Romance Scrapbook (Phase 3B)
+const scrapbookBtn = document.createElement('button');
+scrapbookBtn.id = 'romance-scrapbook-btn';
+scrapbookBtn.title = 'Rowan & Mei · Romance Scrapbook';
+scrapbookBtn.textContent = '💕';
+scrapbookBtn.style.cssText = `
+  position: fixed; right: 14px; bottom: 132px; z-index: 600;
+  width: 44px; height: 44px; border-radius: 50%;
+  border: 2px solid rgba(255, 232, 224, 0.9);
+  background: linear-gradient(145deg, #f29ca8, #d96c82);
+  color: #fff; font-size: 20px; line-height: 1;
+  box-shadow: 0 6px 18px rgba(105, 42, 58, 0.32);
+  cursor: pointer; display: flex; align-items: center; justify-content: center;
+`;
+scrapbookBtn.addEventListener('click', () => {
+  void hapticTap();
+  openRomanceScrapbook();
+});
+document.body.appendChild(scrapbookBtn);
 
 // Exploration input & tracking state
 let stickX = 0;
@@ -1144,12 +1260,23 @@ function talkToVillagerInWorld(id: VillagerId): void {
   sceneManager.cameraController.focusOn(pos, 5.6);
   audio.playClick();
   void hapticTap();
-  story.startVillagerConversation(id, state, () => {
+  const finishTalk = (): void => {
     sceneManager.cameraController.clearFocus();
+    syncStoryUnlocks();
     saveGame(state);
     sceneManager.syncState(state);
     renderDialogueAndUi();
-  });
+  };
+  if (
+    id === 'mei' &&
+    (state.storyFlags.mei_partner || state.villagers.mei.chapter >= 6) &&
+    !state.villagers.mei.talkedToday
+  ) {
+    state.villagers.mei.talkedToday = true;
+    story.startScript(buildMeiFarmVisitScript(state), finishTalk);
+  } else {
+    story.startVillagerConversation(id, state, finishTalk);
+  }
   renderDialogueAndUi();
 }
 
@@ -2368,8 +2495,21 @@ function animate(now: number): void {
     currentInteractTarget
   );
 
+  // Auto-record rain umbrella memory when walking together with Mei during rain/drizzle
+  if (
+    sceneManager.isWalkingTogether() &&
+    (state.weather === 'rain' || state.weather === 'drizzle') &&
+    !state.storyFlags.walked_in_rain
+  ) {
+    state.storyFlags.walked_in_rain = true;
+    ui.showToast('Sharing an umbrella with Mei in the rain! ☂️');
+    syncStoryUnlocks();
+    saveGame(state);
+  }
+
   // Update top-center compass bar (dirty-checked transform-only update, zero DOM thrashing)
   const compassVisible = state.started && !story.isActive() && !ui.isSheetOpen();
+  scrapbookBtn.style.display = compassVisible ? 'flex' : 'none';
   ui.updateCompass(
     compassVisible,
     pp.x,
