@@ -6,6 +6,7 @@ import { buildCropCluster } from './cropMeshes';
 
 const BED_SIZE = 1.72;
 const SOIL_SIZE = 1.46;
+const SIGN_INTERACT_RANGE_SQ = 2.2 * 2.2;
 
 const drySoilColor = new THREE.Color('#c8aa8c');
 const untilledSoilColor = new THREE.Color('#aa9278');
@@ -303,7 +304,9 @@ export class GardenBedView {
     const locked = data.state === 'locked';
     this.frameGroup.visible = !locked;
     this.lockedGroup.visible = locked;
-    this.signSprite.visible = locked;
+    if (!locked) {
+      this.signSprite.visible = false;
+    }
 
     this.weedsGroup.visible = data.state === 'overgrown';
     this.furrowsGroup.visible =
@@ -364,7 +367,7 @@ export class GardenBedView {
     return this.sprinklerPosOut;
   }
 
-  public update(elapsed: number, dt: number, windMult = 1.0): number {
+  public update(elapsed: number, dt: number, windMult = 1.0, playerPos?: THREE.Vector3): number {
     // Gentle breeze sway for planted crops (amplified in breezy/stormy weather)
     if (this.currentStage >= 1 && this.cropAnchor.visible) {
       const swayAmp = (this.currentBedState === 'ready' ? 0.045 : 0.025) * windMult;
@@ -396,8 +399,15 @@ export class GardenBedView {
       (this.hybridHalo.material as THREE.MeshBasicMaterial).opacity = 0;
     }
 
-    // Locked sign gentle bob
-    if (this.signSprite.visible) {
+    // Locked sign shown only when Rowan is standing within interaction range
+    const showSign =
+      this.currentBedState === 'locked' &&
+      playerPos !== undefined &&
+      (this.group.position.x - playerPos.x) * (this.group.position.x - playerPos.x) +
+        (this.group.position.z - playerPos.z) * (this.group.position.z - playerPos.z) <=
+        SIGN_INTERACT_RANGE_SQ;
+    this.signSprite.visible = showSign;
+    if (showSign) {
       this.signSprite.position.y = 0.7 + Math.sin(elapsed * 2.5 + this.id) * 0.06;
     }
 

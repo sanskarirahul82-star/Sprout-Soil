@@ -328,7 +328,7 @@ export class SceneManager {
 
     for (let i = 0; i < this.bedViews.length; i++) {
       const bv = this.bedViews[i];
-      const spinAngle = bv.update(elapsed, dt, windMult);
+      const spinAngle = bv.update(elapsed, dt, windMult, this.player.position);
       if (spinAngle >= 0 && emitMist) {
         this.particles.emitSprinklerMist(bv.getSprinklerWorldPos(), spinAngle);
       }
