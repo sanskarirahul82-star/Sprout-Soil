@@ -986,7 +986,10 @@ export class SkyWeatherSystem {
     }
 
     const isRain = weather === 'rain';
-    const rainMix = isRain ? 1.0 : 0.0;
+    const isDrizzle = weather === 'drizzle';
+    const isBreezy = weather === 'breezy';
+    const isMist = weather === 'mist';
+    const rainMix = isRain ? 1.0 : isDrizzle ? 0.5 : 0.0;
     if (isRain) {
       this.blended.zenith.lerp(this.rainFogTint, 0.45);
       this.blended.midSky.lerp(this.rainFogTint, 0.52);
@@ -998,11 +1001,27 @@ export class SkyWeatherSystem {
       this.blended.sunIntensity *= 0.62;
       this.blended.sunGlowStrength *= 0.22;
       this.blended.fogDensity = 0.0092;
+    } else if (isDrizzle) {
+      this.blended.zenith.lerp(this.rainFogTint, 0.24);
+      this.blended.midSky.lerp(this.rainFogTint, 0.28);
+      this.blended.horizon.lerp(this.rainFogTint, 0.32);
+      this.blended.fog.lerp(this.rainFogTint, 0.32);
+      this.blended.sunIntensity *= 0.8;
+      this.blended.sunGlowStrength *= 0.5;
+      this.blended.fogDensity = 0.0066;
+    } else if (isMist) {
+      const mistCol = new THREE.Color('#dbe6e8');
+      this.blended.horizon.lerp(mistCol, 0.62);
+      this.blended.midSky.lerp(mistCol, 0.32);
+      this.blended.fog.lerp(mistCol, 0.58);
+      this.blended.sunIntensity *= 0.84;
+      this.blended.fogDensity = 0.0115;
     } else if (season === 'winter') {
       this.blended.horizon.lerp(this.winterHorizonTint, 0.22);
       this.blended.fog.lerp(this.winterFogTint, 0.22);
       this.blended.fogDensity += 0.0005;
     }
+    const windMult = isBreezy ? 2.0 : isRain ? 1.6 : isDrizzle ? 1.2 : isMist ? 0.65 : 1.0;
 
     // Sun & Moon sky vectors
     const sunAngle = (timeOfDay + 0.04) * Math.PI * 1.18;
@@ -1057,7 +1076,7 @@ export class SkyWeatherSystem {
     cu.uCloudRim.value.copy(this.blended.cloudRim);
     cu.uSunDir.value.copy(this.skySunDir);
 
-    const cloudSpeedMult = isRain ? 2.1 : 1.0;
+    const cloudSpeedMult = isRain ? 2.1 : isBreezy ? 1.95 : isDrizzle ? 1.45 : isMist ? 0.55 : 1.0;
     for (let i = 0; i < this.clouds.length; i++) {
       const c = this.clouds[i];
       c.group.position.x += c.speed * cloudSpeedMult * dt;
@@ -1098,13 +1117,24 @@ export class SkyWeatherSystem {
       }
     }
 
-    // Rain streaks
-    this.rainLines.visible = isRain;
-    if (isRain) {
+    // Rain & drizzle streaks
+    const showRain = isRain || isDrizzle;
+    this.rainLines.visible = showRain;
+    if (showRain) {
+      const rMat = this.rainLines.material as THREE.LineBasicMaterial;
+      rMat.opacity = isRain ? 0.54 : 0.28;
+      const fallSpeed = isRain ? 18.5 : 10.5;
+      const activeCount = isRain ? this.rainCount : Math.floor(this.rainCount * 0.45);
       const attr = this.rainLines.geometry.getAttribute('position') as THREE.BufferAttribute;
       for (let i = 0; i < this.rainCount; i++) {
-        this.rainWorldY[i] -= 18.5 * dt;
-        this.rainWorldX[i] -= 2.0 * dt;
+        const idx = i * 6;
+        if (i >= activeCount) {
+          this.rainPositions[idx + 1] = -20;
+          this.rainPositions[idx + 4] = -20;
+          continue;
+        }
+        this.rainWorldY[i] -= fallSpeed * dt;
+        this.rainWorldX[i] -= (isRain ? 2.4 : 1.0) * dt;
         if (this.rainWorldY[i] < 0) {
           this.rainWorldY[i] += RAIN_HEIGHT;
           this.rainWorldX[i] = this.focusPos.x + (Math.random() - 0.5) * RAIN_SPAN_XZ;
@@ -1113,12 +1143,11 @@ export class SkyWeatherSystem {
         const wx = wrapCentered(this.rainWorldX[i], this.focusPos.x, RAIN_SPAN_XZ);
         const wz = wrapCentered(this.rainWorldZ[i], this.focusPos.z, RAIN_SPAN_XZ);
         const wy = this.rainWorldY[i];
-        const idx = i * 6;
         this.rainPositions[idx] = wx;
         this.rainPositions[idx + 1] = wy;
         this.rainPositions[idx + 2] = wz;
-        this.rainPositions[idx + 3] = wx - 0.12;
-        this.rainPositions[idx + 4] = wy - 0.72;
+        this.rainPositions[idx + 3] = wx - (isRain ? 0.14 : 0.05);
+        this.rainPositions[idx + 4] = wy - (isRain ? 0.72 : 0.44);
         this.rainPositions[idx + 5] = wz;
       }
       attr.needsUpdate = true;
@@ -1126,12 +1155,12 @@ export class SkyWeatherSystem {
 
     // Daytime pollen motes
     const moteMat = this.motesPoints.material as THREE.PointsMaterial;
-    moteMat.opacity = isRain ? 0 : Math.max(0, 0.68 - this.blended.nightGlow * 0.85);
+    moteMat.opacity = isRain ? 0 : Math.max(0, (isMist ? 0.35 : 0.68) - this.blended.nightGlow * 0.85);
     if (moteMat.opacity > 0.02) {
       const attr = this.motesPoints.geometry.getAttribute('position') as THREE.BufferAttribute;
       const arr = attr.array as Float32Array;
       for (let i = 0; i < arr.length; i += 3) {
-        const bx = this.motesBase[i] + Math.sin(elapsed * 0.42 + i) * 0.85;
+        const bx = this.motesBase[i] + Math.sin(elapsed * 0.42 + i) * 0.85 * windMult;
         const by = this.motesBase[i + 1] + Math.cos(elapsed * 0.58 + i * 0.7) * 0.42;
         const bz = this.motesBase[i + 2] + Math.cos(elapsed * 0.34 + i) * 0.72;
         arr[i] = wrapCentered(bx, this.focusPos.x, MOTE_SPAN_XZ);
@@ -1141,10 +1170,12 @@ export class SkyWeatherSystem {
       attr.needsUpdate = true;
     }
 
-    // Dusk/Night fireflies
+    // Dusk/Night fireflies (extra luminous in Summer!)
     const flyMat = this.fireflies.material as THREE.PointsMaterial;
-    flyMat.opacity = Math.min(0.95, Math.max(0, this.blended.nightGlow * 1.12 - 0.1));
-    flyMat.color.setHex(auroraFireflies ? 0x8ef5ff : 0xf7ff8a);
+    const summerBoost = season === 'summer' ? 0.25 : 0;
+    flyMat.opacity = Math.min(0.98, Math.max(0, this.blended.nightGlow * 1.12 - 0.1 + summerBoost * this.blended.nightGlow));
+    flyMat.size = season === 'summer' ? 0.54 : 0.44;
+    flyMat.color.setHex(auroraFireflies ? 0x8ef5ff : season === 'summer' ? 0xfff58a : 0xf7ff8a);
     if (flyMat.opacity > 0.02) {
       const attr = this.fireflies.geometry.getAttribute('position') as THREE.BufferAttribute;
       const arr = attr.array as Float32Array;
@@ -1160,7 +1191,7 @@ export class SkyWeatherSystem {
     }
 
     // Fluttering butterflies
-    const showButterflies = !isRain && this.blended.nightGlow < 0.65;
+    const showButterflies = !isRain && this.blended.nightGlow < 0.65 && season !== 'winter';
     for (let i = 0; i < this.butterflies.length; i++) {
       const bf = this.butterflies[i];
       bf.group.visible = showButterflies;
@@ -1178,19 +1209,35 @@ export class SkyWeatherSystem {
       bf.rightWing.rotation.z = flap;
     }
 
-    // Floating pastel blossom petals
-    const showPetals = !isRain && this.blended.nightGlow < 0.72;
+    // Seasonal drifting particles (Spring cherry blossoms, Summer warm pollen, Autumn leaves, Winter snow!)
+    const showPetals = season === 'winter' || (!isRain && this.blended.nightGlow < 0.75);
+    const seasonalPalette =
+      season === 'spring'
+        ? [0xffc4da, 0xffe4ed, 0xfff5d4, 0xffd0e1]
+        : season === 'summer'
+          ? [0xe6ffa8, 0xfff6b8, 0xd8ffd4, 0xffffff]
+          : season === 'autumn'
+            ? [0xe87b35, 0xf2b84b, 0xc94a38, 0xffcf70]
+            : [0xffffff, 0xe8f4ff, 0xf2f8ff, 0xdceeff];
+    const seenMats = new Set<THREE.Material>();
     for (let i = 0; i < this.petals.length; i++) {
       const pt = this.petals[i];
       pt.mesh.visible = showPetals;
       if (!showPetals) continue;
-      pt.ox += pt.speedX * dt;
-      pt.oz += Math.sin(elapsed * 0.7 + pt.phase) * 0.25 * dt;
-      pt.oy -= pt.speedY * dt;
+      const pm = pt.mesh.material as THREE.MeshBasicMaterial;
+      if (!seenMats.has(pm)) {
+        seenMats.add(pm);
+        pm.color.setHex(seasonalPalette[i % seasonalPalette.length]);
+      }
+      pt.ox += pt.speedX * (season === 'winter' ? 0.35 : 1.0) * windMult * dt;
+      pt.oz += Math.sin(elapsed * 0.7 + pt.phase) * 0.25 * windMult * dt;
+      pt.oy -= pt.speedY * (season === 'winter' ? 1.35 : season === 'autumn' ? 1.15 : 1.0) * dt;
       if (pt.oy < 0.25) pt.oy = 5.2 + (i % 5) * 0.3;
       const wx = wrapCentered(pt.ox, this.focusPos.x, PETAL_SPAN_XZ);
       const wz = wrapCentered(pt.oz, this.focusPos.z, PETAL_SPAN_XZ);
       pt.mesh.position.set(wx, pt.oy, wz);
+      const sc = season === 'winter' ? 0.65 : season === 'autumn' ? 1.35 : 1.0;
+      pt.mesh.scale.setScalar(sc);
       pt.mesh.rotation.set(
         elapsed * 1.4 + pt.phase,
         elapsed * 1.1 + pt.phase,

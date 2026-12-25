@@ -36,11 +36,17 @@ import { SceneManager, type WorldTapTarget } from './world/SceneManager';
 import type { InteractTarget } from './world/interactionSystem';
 import { getTimePhase } from './world/skyWeather';
 import {
+  DELIVERY_PORT_POS,
+  HEART_TREE_INTERACT_POS,
   MAILBOX_POS,
+  MARKET_PLAZA_CENTER,
   PLAYER_SPAWN,
   SIGNPOSTS,
+  VILLAGE_BENCHES,
   getSurfaceAt,
+  getWaterAmbienceVolume,
   getZoneAt,
+  isInPuddle,
   resolveCollisions,
   resolveMovement,
 } from './world/worldLayout';
@@ -49,6 +55,8 @@ const WALK_SPEED = 5.4;
 const JOG_SPEED = 7.2;
 const SPRINT_SPEED = 8.4;
 const PLAYER_COLLIDER_RADIUS = 0.42;
+const JUMP_IMPULSE = 7.9;
+const JUMP_GRAVITY = 21.5;
 
 function shortestAngleDiff(from: number, to: number): number {
   let diff = (to - from + Math.PI) % (Math.PI * 2);
@@ -83,6 +91,7 @@ function applyStoryEffects(effects: StoryEffects): void {
     state.coins += effects.coins;
     state.stats.totalCoinsEarned += effects.coins;
     state.stats.lifetimeCoinsEarned += effects.coins;
+    state.dailyLedger.coinsEarned += effects.coins;
     audio.playCoin();
     ui.showToast(`+${effects.coins} coins`);
   }
@@ -132,6 +141,13 @@ let stickY = 0;
 const keysHeld = new Set<string>();
 let currentSpeed = 0;
 let footstepCount = 0;
+let playerJumpY = 0;
+let playerJumpVy = 0;
+let isAirborne = false;
+let coyoteTimer = 0;
+let jumpBufferTimer = 0;
+let autoRunEnabled = false;
+let sittingBenchId: string | null = null;
 let currentInteractTarget: InteractTarget | null = null;
 let lastInteractId = '';
 let lastInteractSig = '';
@@ -142,11 +158,44 @@ const initialZone = getZoneAt(sceneManager.getPlayerPosition().x, sceneManager.g
 let lastZoneId: ZoneId | null = initialZone?.id ?? null;
 let currentZoneName: string | null = initialZone?.name ?? null;
 
+function setAutoRun(active: boolean): void {
+  if (autoRunEnabled === active) return;
+  autoRunEnabled = active;
+  ui.setAutoRunState(active);
+  if (active) {
+    ui.showToast('Auto-Run ON', 1400);
+  }
+}
+
+function standUpFromBench(): void {
+  if (!sittingBenchId) return;
+  const bench = VILLAGE_BENCHES.find((b) => b.id === sittingBenchId);
+  sittingBenchId = null;
+  sceneManager.player.setSitting(false);
+  if (bench) {
+    const outX = bench.x + Math.sin(bench.yaw) * 1.15;
+    const outZ = bench.z + Math.cos(bench.yaw) * 1.15;
+    const safe = resolveCollisions(outX, outZ, PLAYER_COLLIDER_RADIUS, 0);
+    sceneManager.setPlayerPose(safe.x, safe.z, bench.yaw, 0);
+    state.player = { x: safe.x, z: safe.z, yaw: bench.yaw };
+  }
+}
+
+function triggerJump(): void {
+  if (!state.started || story.isActive() || ui.isSheetOpen()) return;
+  if (sittingBenchId) {
+    standUpFromBench();
+  }
+  audio.unlock();
+  jumpBufferTimer = 0.12;
+}
+
 function clearMovementInput(): void {
   stickX = 0;
   stickY = 0;
   keysHeld.clear();
   currentSpeed = 0;
+  setAutoRun(false);
 }
 
 function getInteractSignature(target: InteractTarget | null): string {
@@ -156,7 +205,9 @@ function getInteractSignature(target: InteractTarget | null): string {
 
 function refreshInteractTarget(): boolean {
   const canExplore = state.started && !story.isActive() && !ui.isSheetOpen();
-  const next = canExplore ? sceneManager.updateInteractTarget(state) : null;
+  const next = canExplore
+    ? sceneManager.updateInteractTarget(state, sittingBenchId !== null, sittingBenchId)
+    : null;
   const sig = getInteractSignature(next);
   currentInteractTarget = next;
   if (sig !== lastInteractSig || (next?.id ?? '') !== lastInteractId) {
@@ -561,9 +612,19 @@ const ui = new UiManager(uiRoot, {
     renderUi();
   },
   toggleRain: () => {
-    state.weather = state.weather === 'rain' ? 'clear' : 'rain';
-    state.weatherTimer = 50;
-    ui.showToast(state.weather === 'rain' ? 'Gentle rain drifting over Cloverhollow...' : 'Skies cleared to warm sun!');
+    const order: GameState['weather'][] = ['clear', 'breezy', 'drizzle', 'rain', 'mist'];
+    const next = order[(order.indexOf(state.weather) + 1) % order.length];
+    state.weather = next;
+    state.weatherTimer = 46;
+    const labels: Record<GameState['weather'], string> = {
+      clear: 'Sunny skies over Cloverhollow!',
+      breezy: 'A crisp valley breeze sweeps the meadow!',
+      drizzle: 'Soft drizzle misting the garden beds.',
+      rain: 'Gentle rainstorm rolling over the valley...',
+      mist: 'Dreamy morning mist settles across the fields.',
+    };
+    ui.showToast(labels[next]);
+    saveGame(state);
     renderUi();
   },
   exportSave: () => {
@@ -649,6 +710,30 @@ const ui = new UiManager(uiRoot, {
   onInteract: () => {
     handleInteract(currentInteractTarget);
   },
+  onJump: () => {
+    triggerJump();
+  },
+  onToggleAutoRun: () => {
+    setAutoRun(!autoRunEnabled);
+  },
+  onSetAutoRun: (active) => {
+    setAutoRun(active);
+  },
+  onCycleInventorySort: () => {
+    const order: GameState['inventorySort'][] = ['name', 'qty', 'value'];
+    state.inventorySort = order[(order.indexOf(state.inventorySort) + 1) % order.length];
+    saveGame(state);
+    renderUi();
+  },
+  onSelectHeldGift: (cropId) => {
+    state.heldGiftCropId = cropId;
+    state.selectedTool = 'gift';
+    audio.playClick();
+    void hapticTap();
+    ui.showToast(`Wrapping ${getCrop(cropId)?.name ?? cropId} as Held Gift!`);
+    saveGame(state);
+    renderUi();
+  },
   onCompleteMiniGame: (result) => {
     completeBedMiniGame(result);
   },
@@ -722,6 +807,34 @@ function handleInteract(target: InteractTarget | null): void {
       return;
     case 'villager':
       if (target.villagerId) {
+        if (state.selectedTool === 'gift' && !state.villagers[target.villagerId].giftedToday) {
+          const vId = target.villagerId;
+          const profile = VILLAGERS[vId];
+          const heldId =
+            state.heldGiftCropId && (state.harvested[state.heldGiftCropId] ?? 0) > 0
+              ? state.heldGiftCropId
+              : profile.favoriteCrops.find((cid) => (state.harvested[cid] ?? 0) > 0) ??
+                Object.keys(state.harvested).find((cid) => (state.harvested[cid] ?? 0) > 0);
+          if (heldId) {
+            state.harvested[heldId] -= 1;
+            if (state.harvested[heldId] <= 0) delete state.harvested[heldId];
+            if (state.heldGiftCropId === heldId && !(state.harvested[heldId] > 0)) {
+              state.heldGiftCropId = null;
+            }
+            state.villagers[vId].giftedToday = true;
+            const isFav = profile.favoriteCrops.includes(heldId);
+            const leveled = addVillagerXp(state, vId, isFav ? 85 : 45);
+            audio.playHeartUp();
+            void hapticHarvest();
+            sceneManager.particles.emitHybridMagic(sceneManager.getVillagerWorldPos(vId));
+            ui.showToast(
+              `Gifted ${getCrop(heldId)?.name ?? heldId} to ${profile.name}!${isFav ? ' Loved it!' : ''}${leveled ? ` ♥${state.villagers[vId].hearts}!` : ''}`
+            );
+            saveGame(state);
+            renderUi();
+            return;
+          }
+        }
         talkToVillagerInWorld(target.villagerId);
       }
       return;
@@ -740,9 +853,164 @@ function handleInteract(target: InteractTarget | null): void {
       renderUi();
       return;
     case 'heart_tree':
-    case 'shrine':
       inspectHeartTree();
       return;
+    case 'shrine': {
+      clearMovementInput();
+      audio.playHybrid();
+      void hapticSparkle();
+      sceneManager.particles.emitHybridMagic(target.worldPos);
+      if (state.shrineVisitedDay < state.totalDays) {
+        state.shrineVisitedDay = state.totalDays;
+        const gifts = ['lavender', 'moonberry', 'sunflower', 'strawberry'];
+        const seedId = gifts[state.totalDays % gifts.length];
+        state.seeds[seedId] = (state.seeds[seedId] ?? 0) + 1;
+        state.compost += 1;
+        story.startSignpost(
+          'Abandoned Stone Shrine',
+          `A mossy lantern hums awake beneath the stone arch. The valley spirits bless your basket with 1× ${getCrop(seedId)?.name ?? seedId} seed and +1 organic compost!`,
+          () => {
+            saveGame(state);
+            renderDialogueAndUi();
+          }
+        );
+      } else {
+        story.startSignpost(
+          'Abandoned Stone Shrine',
+          'Warm jade light flickers quietly inside the shrine crystal. Return tomorrow for another gentle valley blessing.',
+          () => renderDialogueAndUi()
+        );
+      }
+      renderDialogueAndUi();
+      return;
+    }
+    case 'bench': {
+      if (sittingBenchId) {
+        standUpFromBench();
+        audio.playClick();
+        renderUi();
+        return;
+      }
+      const bench = VILLAGE_BENCHES.find((b) => b.id === target.benchId);
+      if (!bench) return;
+      clearMovementInput();
+      sittingBenchId = bench.id;
+      sceneManager.player.setSitting(true);
+      sceneManager.setPlayerPose(bench.x, bench.z, bench.yaw, 0);
+      state.player = { x: bench.x, z: bench.z, yaw: bench.yaw };
+      audio.playClick();
+      void hapticTap();
+      ui.showToast(`Resting on the ${bench.label}. Move or tap Stand to rise.`);
+      renderUi();
+      return;
+    }
+    case 'campfire': {
+      if (!state.campfireBuilt) {
+        if (state.coins < 30) {
+          ui.showToast('Need 30c to build the homestead campfire.');
+          return;
+        }
+        state.coins -= 30;
+        state.campfireBuilt = true;
+        state.campfireLit = true;
+        audio.playCampfire();
+        void hapticHarvest();
+        sceneManager.particles.emitHarvestBurst(target.worldPos, 0xffaa44);
+        ui.showToast('Built and lit your homestead campfire!');
+      } else {
+        state.campfireLit = !state.campfireLit;
+        audio.playCampfire();
+        void hapticTap();
+        if (state.campfireLit) {
+          sceneManager.particles.emitHarvestBurst(target.worldPos, 0xffb84d);
+          ui.showToast('Crackling campfire warmed the homestead!');
+        } else {
+          ui.showToast('Campfire embers tucked safely away.');
+        }
+      }
+      saveGame(state);
+      sceneManager.syncState(state);
+      renderUi();
+      return;
+    }
+    case 'delivery_port': {
+      clearMovementInput();
+      audio.playClick();
+      void hapticTap();
+      const ready = state.contracts.find(
+        (c) => !c.completed && (state.harvested[c.cropId] ?? 0) >= c.qty
+      );
+      if (ready) {
+        ui.openSheet('market', 'contracts');
+        ui.showToast('Ready crate waiting at the Delivery Port!');
+      } else {
+        ui.openSheet('market', 'contracts');
+      }
+      renderUi();
+      return;
+    }
+    case 'fishing': {
+      audio.playSplash();
+      void hapticAction();
+      sceneManager.player.triggerInteractAnim();
+      sceneManager.emitWaterRipple();
+      const catchValue = 16 + Math.floor(Math.random() * 20);
+      const fishNames = ['Silver Minnow', 'Brook Trout', 'Jade Carp', 'Golden Perch'];
+      const fish = fishNames[Math.floor(Math.random() * fishNames.length)];
+      state.coins += catchValue;
+      state.stats.totalCoinsEarned += catchValue;
+      state.stats.lifetimeCoinsEarned += catchValue;
+      state.dailyLedger.coinsEarned += catchValue;
+      state.dailyLedger.fishCaught += 1;
+      state.stats.fishCaught = (state.stats.fishCaught ?? 0) + 1;
+      ui.showToast(`Caught a ${fish}! (+${catchValue}c)`);
+      saveGame(state);
+      renderUi();
+      return;
+    }
+    case 'catch_bug': {
+      audio.playHybrid();
+      void hapticTap();
+      sceneManager.player.triggerInteractAnim();
+      sceneManager.particles.emitHybridMagic(sceneManager.getPlayerPosition());
+      const bugVal = 12 + Math.floor(Math.random() * 16);
+      const bugs = ['Blossom Moth', 'Meadow Butterfly', 'Amber Beetle', 'Dew Dragonfly'];
+      const bug = bugs[Math.floor(Math.random() * bugs.length)];
+      state.coins += bugVal;
+      state.stats.totalCoinsEarned += bugVal;
+      state.stats.lifetimeCoinsEarned += bugVal;
+      state.dailyLedger.coinsEarned += bugVal;
+      state.dailyLedger.bugsCaught += 1;
+      state.stats.bugsCaught = (state.stats.bugsCaught ?? 0) + 1;
+      ui.showToast(`Caught a ${bug}! (+${bugVal}c)`);
+      saveGame(state);
+      renderUi();
+      return;
+    }
+    case 'waterfall': {
+      clearMovementInput();
+      audio.playSplash();
+      sceneManager.emitWaterRipple();
+      story.startSignpost(
+        'Waterfall Overlook',
+        'Cool mist dances above the turquoise plunge pool as clear valley water rushes down the mossy cliffs. Equip your Fishing Rod here anytime!',
+        () => renderDialogueAndUi()
+      );
+      renderDialogueAndUi();
+      return;
+    }
+    case 'picnic': {
+      clearMovementInput();
+      audio.playHeartUp();
+      sceneManager.particles.emitHybridMagic(target.worldPos);
+      story.startSignpost(
+        'Cliffside Picnic Spot',
+        'A red-checkered blanket overlooks Cloverhollow’s rolling green hills. Warm honey tea and a soft breeze make this the coziest corner of the valley.',
+        () => renderDialogueAndUi()
+      );
+      renderDialogueAndUi();
+      return;
+    }
     case 'mailbox':
       clearMovementInput();
       audio.playClick();
@@ -1063,11 +1331,13 @@ function harvestBed(
     state.harvested[crop.id] = (state.harvested[crop.id] ?? 0) + qty;
     state.stats.totalHarvests += qty;
     state.stats.cropsHarvestedById[crop.id] = (state.stats.cropsHarvestedById[crop.id] ?? 0) + qty;
+    state.dailyLedger.cropsHarvested += qty;
 
     if (extra?.bonusCoins && extra.bonusCoins > 0) {
       state.coins += extra.bonusCoins;
       state.stats.totalCoinsEarned += extra.bonusCoins;
       state.stats.lifetimeCoinsEarned += extra.bonusCoins;
+      state.dailyLedger.coinsEarned += extra.bonusCoins;
     }
 
     // Roll adjacent-bed hybrid cross-pollination using the pre-reset snapshot
@@ -1291,15 +1561,73 @@ function updatePlayerMovement(dt: number): void {
   const isKeyMove = keyRight !== 0 || keyFwd !== 0;
   const isSprinting = keysHeld.has('ShiftLeft') || keysHeld.has('ShiftRight');
 
+  // Keyboard backward cancels auto-run immediately
+  if (autoRunEnabled && keyFwd < 0) {
+    setAutoRun(false);
+  }
+
   let inX = stickX + keyRight;
   let inY = stickY + keyFwd;
+  if (autoRunEnabled && Math.abs(inX) < 0.05 && Math.abs(inY) < 0.05) {
+    inY = 1.0;
+  }
   const rawMag = Math.hypot(inX, inY);
+
+  // Moving stands Rowan up from any bench automatically
+  if (sittingBenchId && rawMag > 0.15) {
+    standUpFromBench();
+  }
+
+  // Update coyote time & jump buffer for crisp, forgiving jumps
+  if (!isAirborne) {
+    coyoteTimer = 0.11;
+  } else {
+    coyoteTimer = Math.max(0, coyoteTimer - dt);
+  }
+  if (jumpBufferTimer > 0) {
+    jumpBufferTimer = Math.max(0, jumpBufferTimer - dt);
+  }
+  if (jumpBufferTimer > 0 && coyoteTimer > 0) {
+    isAirborne = true;
+    playerJumpVy = JUMP_IMPULSE;
+    coyoteTimer = 0;
+    jumpBufferTimer = 0;
+    audio.playJump();
+    void hapticTap();
+    const cur = sceneManager.getPlayerPosition();
+    if (state.puddleWetness > 0.15 && isInPuddle(cur.x, cur.z)) {
+      sceneManager.emitWaterRipple();
+    } else {
+      sceneManager.emitFootstepDust();
+    }
+  }
+
+  if (isAirborne) {
+    playerJumpVy -= JUMP_GRAVITY * dt;
+    playerJumpY += playerJumpVy * dt;
+    if (playerJumpY <= 0) {
+      playerJumpY = 0;
+      playerJumpVy = 0;
+      isAirborne = false;
+      sceneManager.player.triggerLandSquash();
+      const landPos = sceneManager.getPlayerPosition();
+      // Gently resolve if landing right inside a low fence collider
+      const safe = resolveCollisions(landPos.x, landPos.z, PLAYER_COLLIDER_RADIUS, 0);
+      sceneManager.setPlayerPose(safe.x, safe.z, sceneManager.player.yaw, 0);
+      state.player = { x: safe.x, z: safe.z, yaw: sceneManager.player.yaw };
+      const wet = state.puddleWetness > 0.15 && isInPuddle(safe.x, safe.z);
+      audio.playLand(wet);
+      if (wet) sceneManager.emitWaterRipple();
+      else sceneManager.emitLandingDust();
+    }
+  }
+  sceneManager.player.setAirborne(isAirborne, playerJumpVy, playerJumpY);
 
   let targetSpeed = 0;
   let moveX = 0;
   let moveZ = 0;
 
-  if (rawMag > 0.04) {
+  if (rawMag > 0.04 && !sittingBenchId) {
     const clampedMag = Math.min(1, rawMag);
     inX /= rawMag;
     inY /= rawMag;
@@ -1317,7 +1645,9 @@ function updatePlayerMovement(dt: number): void {
     moveX /= moveMag;
     moveZ /= moveMag;
 
-    if (isKeyMove) {
+    if (autoRunEnabled && !isKeyMove && Math.hypot(stickX, stickY) < 0.05) {
+      targetSpeed = JOG_SPEED;
+    } else if (isKeyMove) {
       targetSpeed = isSprinting ? SPRINT_SPEED : WALK_SPEED;
     } else if (clampedMag > 0.85) {
       const t = (clampedMag - 0.85) / 0.15;
@@ -1334,22 +1664,31 @@ function updatePlayerMovement(dt: number): void {
   const pos = sceneManager.getPlayerPosition();
   let yaw = sceneManager.player.yaw;
 
-  if (rawMag > 0.04) {
+  if (rawMag > 0.04 && !sittingBenchId) {
     // PlayerCharacter local forward is +Z => world forward (sin(yaw), cos(yaw))
     const targetYaw = Math.atan2(moveX, moveZ);
     const turnRate = 1 - Math.exp(-14 * dt);
     yaw += shortestAngleDiff(yaw, targetYaw) * turnRate;
   }
 
-  if (currentSpeed > 0.01 && rawMag > 0.04) {
+  if (currentSpeed > 0.01 && rawMag > 0.04 && !sittingBenchId) {
     const stepX = moveX * currentSpeed * dt;
     const stepZ = moveZ * currentSpeed * dt;
-    const resolved = resolveMovement(pos.x, pos.z, stepX, stepZ, PLAYER_COLLIDER_RADIUS);
-    sceneManager.setPlayerPose(resolved.x, resolved.z, yaw);
+    const resolved = resolveMovement(
+      pos.x,
+      pos.z,
+      stepX,
+      stepZ,
+      PLAYER_COLLIDER_RADIUS,
+      playerJumpY
+    );
+    sceneManager.setPlayerPose(resolved.x, resolved.z, yaw, playerJumpY);
     state.player = { x: resolved.x, z: resolved.z, yaw };
-  } else if (rawMag > 0.04) {
-    sceneManager.setPlayerPose(pos.x, pos.z, yaw);
+  } else if (rawMag > 0.04 && !sittingBenchId) {
+    sceneManager.setPlayerPose(pos.x, pos.z, yaw, playerJumpY);
     state.player = { x: pos.x, z: pos.z, yaw };
+  } else if (isAirborne) {
+    sceneManager.setPlayerPose(pos.x, pos.z, yaw, playerJumpY);
   }
 
   // Detect zone transitions while freely exploring
@@ -1369,18 +1708,35 @@ function updatePlayerMovement(dt: number): void {
   }
 }
 
+function getQuestCompassTarget(): { x: number; z: number } {
+  const readyContract = state.contracts.find(
+    (c) => !c.completed && (state.harvested[c.cropId] ?? 0) >= c.qty
+  );
+  if (readyContract) return DELIVERY_PORT_POS;
+  if (!state.storyFlags.heart_tree_seen && state.stats.totalHarvests >= 1) {
+    return HEART_TREE_INTERACT_POS;
+  }
+  const openContract = state.contracts.find((c) => !c.completed);
+  if (openContract) return MARKET_PLAZA_CENTER;
+  return HEART_TREE_INTERACT_POS;
+}
+
 function animate(now: number): void {
   requestAnimationFrame(animate);
   const dt = Math.min(0.05, (now - prevTime) / 1000);
   prevTime = now;
   elapsed += dt;
 
-  // Update player movement & zone transitions
+  // Update player movement, jump physics & zone transitions
   updatePlayerMovement(dt);
 
   const events = tickSimulation(state, dt);
   if (events.rainStarted) {
-    ui.showToast('Gentle rain arrived — outdoor beds are being watered!');
+    ui.showToast(
+      state.weather === 'drizzle'
+        ? 'Soft drizzle arrived — outdoor beds are getting misty!'
+        : 'Rainstorm arrived — outdoor beds are being watered!'
+    );
   }
   if (events.newDay) {
     state.market = rollDailyMarket(state);
@@ -1389,7 +1745,12 @@ function animate(now: number): void {
       state.letters.push(generateDailyLetter(state));
       if (state.letters.length > 24) state.letters.shift();
     }
-    ui.showToast(`Year ${state.year} · ${seasonLabel(state.season)} Day ${state.dayInSeason}`);
+    if (events.completedLedger && !story.isActive() && !ui.isSheetOpen()) {
+      clearMovementInput();
+      ui.showDayLedger(events.completedLedger);
+    } else {
+      ui.showToast(`Year ${state.year} · ${seasonLabel(state.season)} Day ${state.dayInSeason}`);
+    }
     renderUi();
   }
   if (events.newSeason && !story.isActive()) {
@@ -1424,8 +1785,10 @@ function animate(now: number): void {
   // Update proximity interaction target
   const targetChanged = refreshInteractTarget();
 
-  // Update procedural audio ambience
+  // Update procedural audio ambience (including spatialized river/bridge/waterfall volume!)
+  const pp = sceneManager.getPlayerPosition();
   audio.setAtmosphere(getTimePhase(state.timeOfDay), state.weather);
+  audio.setWaterAmbience(getWaterAmbienceVolume(pp.x, pp.z));
   audio.update(dt);
 
   // Sync 3D beds & world props gently (immediate sync still runs on every user mutation)
@@ -1443,6 +1806,16 @@ function animate(now: number): void {
     currentInteractTarget
   );
 
+  // Update top-center compass bar (dirty-checked transform-only update, zero DOM thrashing)
+  const compassVisible = state.started && !story.isActive() && !ui.isSheetOpen();
+  ui.updateCompass(
+    compassVisible,
+    pp.x,
+    pp.z,
+    sceneManager.cameraController.getCameraYaw(),
+    getQuestCompassTarget()
+  );
+
   // Sample FPS and only touch DOM twice per second when enabled in Settings
   fpsFrames += 1;
   fpsAccumSec += dt;
@@ -1455,12 +1828,26 @@ function animate(now: number): void {
     }
   }
 
-  // Footstep SFX + gentle dust puffs when walking
-  if (didFootstep && currentSpeed > 0.8 && state.started && !story.isActive() && !ui.isSheetOpen()) {
+  // Footstep SFX + gentle dust puffs or wet puddle ripples when walking
+  if (
+    didFootstep &&
+    !isAirborne &&
+    !sittingBenchId &&
+    currentSpeed > 0.8 &&
+    state.started &&
+    !story.isActive() &&
+    !ui.isSheetOpen()
+  ) {
     const p = sceneManager.getPlayerPosition();
-    audio.playFootstep(getSurfaceAt(p.x, p.z));
-    if (footstepCount++ % 2 === 0) {
-      sceneManager.emitFootstepDust();
+    const wetStep = state.puddleWetness > 0.15 && isInPuddle(p.x, p.z);
+    if (wetStep) {
+      audio.playSplash();
+      sceneManager.emitWaterRipple();
+    } else {
+      audio.playFootstep(getSurfaceAt(p.x, p.z));
+      if (footstepCount++ % 2 === 0) {
+        sceneManager.emitFootstepDust();
+      }
     }
   }
 

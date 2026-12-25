@@ -226,13 +226,15 @@ export class AudioManager {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
   private rainGain: GainNode | null = null;
+  private riverGain: GainNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
   private musicEnabled = true;
   private sfxEnabled = true;
   private bgmTimer = 0;
   private noteIdx = 0;
   private currentPhase: TimePhase = 'morning';
-  private isRaining = false;
+  private currentWeather: WeatherType = 'clear';
+  private waterAmbienceTarget = 0;
   private unlockedBufferPlayed = false;
   private voiceStepCounter: Record<VoiceCharacterId, number> = {
     mei: 0,
@@ -276,6 +278,7 @@ export class AudioManager {
       this.masterGain.connect(this.ctx.destination);
       this.initNoiseBuffer();
       this.initRainNoise();
+      this.initRiverNoise();
     }
 
     if (this.ctx.state === 'suspended' || (this.ctx.state as string) === 'interrupted') {
@@ -334,22 +337,69 @@ export class AudioManager {
     src.start();
   }
 
+  private initRiverNoise(): void {
+    if (!this.ctx || !this.masterGain) return;
+    const sampleRate = this.ctx.sampleRate;
+    const buffer = this.ctx.createBuffer(1, sampleRate * 2, sampleRate);
+    const data = buffer.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < data.length; i++) {
+      const white = Math.random() * 2 - 1;
+      last = (last + 0.06 * white) / 1.06;
+      data[i] = last * 0.9;
+    }
+    const src = this.ctx.createBufferSource();
+    src.buffer = buffer;
+    src.loop = true;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = 540;
+    filter.Q.value = 0.6;
+
+    this.riverGain = this.ctx.createGain();
+    this.riverGain.gain.value = 0;
+
+    src.connect(filter);
+    filter.connect(this.riverGain);
+    this.riverGain.connect(this.masterGain);
+    src.start();
+  }
+
   public setSettings(music: boolean, sfx: boolean): void {
     this.musicEnabled = music;
     this.sfxEnabled = sfx;
     this.syncRainVolume();
+    this.syncRiverVolume();
   }
 
   public setAtmosphere(phase: TimePhase, weather: WeatherType): void {
     this.currentPhase = phase;
-    this.isRaining = weather === 'rain';
+    this.currentWeather = weather;
     this.syncRainVolume();
+  }
+
+  public setWaterAmbience(level: number): void {
+    this.waterAmbienceTarget = Math.max(0, Math.min(1, level));
+    this.syncRiverVolume();
   }
 
   private syncRainVolume(): void {
     if (!this.rainGain || !this.ctx) return;
-    const target = this.musicEnabled && this.isRaining ? 0.14 : 0;
+    const target = !this.musicEnabled
+      ? 0
+      : this.currentWeather === 'rain'
+        ? 0.14
+        : this.currentWeather === 'drizzle'
+          ? 0.065
+          : 0;
     this.rainGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.35);
+  }
+
+  private syncRiverVolume(): void {
+    if (!this.riverGain || !this.ctx) return;
+    const target = this.musicEnabled ? this.waterAmbienceTarget * 0.16 : 0;
+    this.riverGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.25);
   }
 
   public update(dt: number): void {
@@ -617,6 +667,29 @@ export class AudioManager {
         this.tone(f * 1.5, 0.45, 'triangle', 0.018, undefined, i * 0.085 + 0.04);
       }
     });
+  }
+
+  public playJump(): void {
+    this.tone(240, 0.12, 'sine', 0.08, 490);
+    this.tone(360, 0.09, 'triangle', 0.04, 560, 0.02);
+  }
+
+  public playLand(wet = false): void {
+    if (wet) {
+      this.playSplash();
+      return;
+    }
+    this.tone(135, 0.075, 'triangle', 0.065, 62);
+  }
+
+  public playSplash(): void {
+    this.tone(540, 0.09, 'sine', 0.065, 310);
+    this.tone(760, 0.07, 'sine', 0.04, 420, 0.03);
+  }
+
+  public playCampfire(): void {
+    this.tone(180, 0.16, 'sawtooth', 0.04, 290);
+    this.tone(320, 0.24, 'triangle', 0.065, 480, 0.06);
   }
 }
 

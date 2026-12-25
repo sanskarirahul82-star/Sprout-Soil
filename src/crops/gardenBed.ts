@@ -364,11 +364,12 @@ export class GardenBedView {
     return this.sprinklerPosOut;
   }
 
-  public update(elapsed: number, dt: number): number {
-    // Gentle breeze sway for planted crops
+  public update(elapsed: number, dt: number, windMult = 1.0): number {
+    // Gentle breeze sway for planted crops (amplified in breezy/stormy weather)
     if (this.currentStage >= 1 && this.cropAnchor.visible) {
-      const swayAmp = this.currentBedState === 'ready' ? 0.045 : 0.025;
-      this.cropAnchor.rotation.z = Math.sin(elapsed * 1.9 + this.id * 0.7) * swayAmp;
+      const swayAmp = (this.currentBedState === 'ready' ? 0.045 : 0.025) * windMult;
+      const swayFreq = 1.9 + (windMult - 1.0) * 0.9;
+      this.cropAnchor.rotation.z = Math.sin(elapsed * swayFreq + this.id * 0.7) * swayAmp;
       this.cropAnchor.rotation.x = Math.cos(elapsed * 1.4 + this.id * 1.1) * (swayAmp * 0.5);
       if (this.currentBedState === 'ready') {
         const pulse = 1 + Math.sin(elapsed * 4.0 + this.id) * 0.05;

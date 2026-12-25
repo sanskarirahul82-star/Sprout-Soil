@@ -47,6 +47,8 @@ export interface CircleCollider {
   z: number;
   radius: number;
   exemptBridge?: boolean;
+  jumpable?: boolean;
+  height?: number;
 }
 
 export interface AabbCollider {
@@ -57,6 +59,8 @@ export interface AabbCollider {
   halfW: number;
   halfD: number;
   active?: boolean;
+  jumpable?: boolean;
+  height?: number;
 }
 
 export interface CapsuleCollider {
@@ -67,11 +71,29 @@ export interface CapsuleCollider {
   bx: number;
   bz: number;
   radius: number;
+  jumpable?: boolean;
+  height?: number;
 }
 
 export interface FenceSegmentDef {
   x: number;
   z: number;
+  rotY: number;
+}
+
+export interface BenchDef {
+  id: string;
+  x: number;
+  z: number;
+  yaw: number;
+  label: string;
+}
+
+export interface PuddleDef {
+  x: number;
+  z: number;
+  rx: number;
+  rz: number;
   rotY: number;
 }
 
@@ -206,6 +228,47 @@ export const BRIDGE_RECT: RectBounds = {
 };
 export const HEART_TREE_SIGN_POS: Vec2 = { x: 3.6, z: -91.5 };
 
+// ---------- Phase 1 Cozy Spots & Landmarks ----------
+export const CAMPFIRE_POS: Vec2 = { x: -8.0, z: -4.0 };
+export const DELIVERY_PORT_POS: Vec2 = { x: 55.2, z: 16.0 };
+export const DELIVERY_PORT_PIER_CENTER: Vec2 = { x: 52.8, z: 16.0 };
+export const DELIVERY_PORT_INTERACT_POS: Vec2 = { x: 54.0, z: 16.0 };
+
+export const SHRINE_POS: Vec2 = { x: -38.0, z: -56.0 };
+export const SHRINE_INTERACT_POS: Vec2 = { x: -38.0, z: -52.8 };
+
+export const WATERFALL_POS: Vec2 = { x: 42.0, z: -108.0 };
+export const WATERFALL_INTERACT_POS: Vec2 = { x: 41.0, z: -101.8 };
+
+export const PICNIC_POS: Vec2 = { x: -58.0, z: -58.0 };
+export const PICNIC_INTERACT_POS: Vec2 = { x: -56.2, z: -56.8 };
+
+export const VILLAGE_BENCHES: BenchDef[] = [
+  { id: 'bench_homestead', x: 6.4, z: -3.2, yaw: -Math.PI / 2, label: 'Garden Bench' },
+  { id: 'bench_market', x: 94.0, z: 10.6, yaw: Math.PI, label: 'Market Plaza Bench' },
+  { id: 'bench_pond', x: -3.8, z: -105.6, yaw: -Math.PI * 0.65, label: 'Pondside Bench' },
+  { id: 'bench_overlook', x: 37.8, z: -101.6, yaw: -Math.PI * 0.85, label: 'Waterfall Bench' },
+];
+
+export const ROAD_PUDDLES: PuddleDef[] = [
+  { x: 0.4, z: 8.6, rx: 1.05, rz: 0.72, rotY: 0.3 },
+  { x: 11.2, z: 7.4, rx: 1.25, rz: 0.8, rotY: -0.2 },
+  { x: 22.8, z: 11.0, rx: 1.15, rz: 0.76, rotY: 0.5 },
+  { x: 33.4, z: 11.2, rx: 1.35, rz: 0.88, rotY: -0.35 },
+  { x: 41.8, z: 6.4, rx: 1.0, rz: 0.65, rotY: 0.1 },
+  { x: 58.2, z: 0.4, rx: 1.2, rz: 0.74, rotY: 0.6 },
+  { x: 74.2, z: -2.2, rx: 1.18, rz: 0.78, rotY: -0.25 },
+  { x: 89.2, z: 3.4, rx: 0.95, rz: 0.68, rotY: 0.4 },
+  { x: -12.6, z: 8.8, rx: 1.15, rz: 0.75, rotY: -0.4 },
+  { x: -28.0, z: 10.2, rx: 1.28, rz: 0.82, rotY: 0.25 },
+  { x: -49.5, z: 2.2, rx: 1.1, rz: 0.7, rotY: -0.5 },
+  { x: -69.0, z: -5.4, rx: 1.22, rz: 0.8, rotY: 0.15 },
+  { x: 18.6, z: -12.5, rx: 1.05, rz: 0.72, rotY: 0.35 },
+  { x: 15.2, z: -40.5, rx: 1.12, rz: 0.76, rotY: -0.2 },
+  { x: 11.6, z: -69.5, rx: 1.0, rz: 0.68, rotY: 0.45 },
+  { x: 1.8, z: -93.8, rx: 1.15, rz: 0.72, rotY: -0.1 },
+];
+
 // ---------- Scenic Meadow Brook & Wooden Bridge (Halfway on East Market Road) ----------
 export const BROOK_X_CENTER = 49.0;
 export const BROOK_HALF_WIDTH = 2.2;
@@ -221,6 +284,18 @@ export const EAST_BRIDGE_RECT: RectBounds = {
 /** Returns the meandering X centerline of the sunlit meadow brook at coordinate `z`. */
 export function getBrookCenterX(z: number): number {
   return BROOK_X_CENTER + Math.sin((z - 3.8) * 0.11) * 2.8;
+}
+
+/** Returns true if (x, z) is within a road puddle footprint. */
+export function isInPuddle(x: number, z: number): boolean {
+  for (let i = 0; i < ROAD_PUDDLES.length; i++) {
+    const p = ROAD_PUDDLES[i];
+    const dx = x - p.x;
+    const dz = z - p.z;
+    const r = Math.max(p.rx, p.rz);
+    if (dx * dx + dz * dz <= r * r) return true;
+  }
+  return false;
 }
 
 // ---------- Villager Anchors ----------
@@ -341,6 +416,18 @@ export const PATH_SEGMENTS: PathSegmentDef[] = [
       { x: 94, z: 4.0 },
       { x: 95.5, z: 9.8 },
       { x: 96.0, z: 12.2 },
+    ],
+  },
+  {
+    // Scenic dirt spur south from the east meadow brook bridge to the Delivery Port Pier
+    id: 'delivery_port_spur',
+    surface: 'dirt',
+    width: 2.1,
+    points: [
+      { x: 52.8, z: 4.2 },
+      { x: 55.2, z: 8.8 },
+      { x: 56.2, z: 13.0 },
+      { x: 55.2, z: 16.0 },
     ],
   },
 ];
@@ -618,6 +705,8 @@ const fenceColliders: CapsuleCollider[] = FENCE_SEGMENTS.map((s, idx) => {
     bx: s.x + FENCE_HALF_SPAN * cosR,
     bz: s.z - FENCE_HALF_SPAN * sinR,
     radius: FENCE_COLLIDER_RADIUS,
+    jumpable: true,
+    height: 0.72,
   };
 });
 
@@ -645,12 +734,39 @@ export const COLLIDERS: WorldCollider[] = [
   { kind: 'aabb', id: 'beehive_0', x: BEEHIVE_POSITIONS[0].x, z: BEEHIVE_POSITIONS[0].z, halfW: 0.54, halfD: 0.54 },
   { kind: 'aabb', id: 'beehive_1', x: BEEHIVE_POSITIONS[1].x, z: BEEHIVE_POSITIONS[1].z, halfW: 0.54, halfD: 0.54 },
   { kind: 'circle', id: 'mailbox', x: MAILBOX_POS.x, z: MAILBOX_POS.z, radius: 0.36 },
+  { kind: 'circle', id: 'campfire_ring', x: CAMPFIRE_POS.x, z: CAMPFIRE_POS.z, radius: 0.85 },
 
   // Raised garden beds (4x4 grid)
   ...gardenBedColliders,
 
-  // Split-rail pastoral fences
+  // Split-rail pastoral fences (low enough to jump cleanly over!)
   ...fenceColliders,
+
+  // Sittable village benches
+  ...VILLAGE_BENCHES.map((b) => ({
+    kind: 'circle' as const,
+    id: b.id,
+    x: b.x,
+    z: b.z,
+    radius: 0.82,
+  })),
+
+  // Delivery Port pier crate stack & mooring post
+  { kind: 'aabb', id: 'delivery_crates', x: DELIVERY_PORT_POS.x + 1.4, z: DELIVERY_PORT_POS.z - 1.2, halfW: 0.95, halfD: 0.85 },
+  { kind: 'circle', id: 'delivery_post', x: DELIVERY_PORT_POS.x + 0.9, z: DELIVERY_PORT_POS.z + 1.6, radius: 0.35 },
+
+  // Abandoned Stone Shrine pillars & altar pedestal
+  { kind: 'circle', id: 'shrine_altar', x: SHRINE_POS.x, z: SHRINE_POS.z, radius: 1.05 },
+  { kind: 'circle', id: 'shrine_pillar_w', x: SHRINE_POS.x - 2.3, z: SHRINE_POS.z + 1.2, radius: 0.45 },
+  { kind: 'circle', id: 'shrine_pillar_e', x: SHRINE_POS.x + 2.3, z: SHRINE_POS.z + 1.2, radius: 0.45 },
+
+  // Waterfall Overlook cliff wall & basin
+  { kind: 'aabb', id: 'waterfall_cliff', x: WATERFALL_POS.x, z: WATERFALL_POS.z - 1.4, halfW: 5.2, halfD: 2.6 },
+  { kind: 'circle', id: 'waterfall_basin', x: WATERFALL_POS.x, z: WATERFALL_POS.z + 2.2, radius: 3.1 },
+
+  // Cliffside Picnic Spot basket & framing boulder
+  { kind: 'circle', id: 'picnic_basket', x: PICNIC_POS.x - 0.55, z: PICNIC_POS.z - 0.45, radius: 0.45 },
+  { kind: 'circle', id: 'picnic_boulder', x: PICNIC_POS.x - 2.8, z: PICNIC_POS.z - 1.8, radius: 1.15 },
 
   // Oakhaven Market Square
   { kind: 'aabb', id: 'market_stall', x: MARKET_STALL_POS.x, z: MARKET_STALL_POS.z, halfW: 1.85, halfD: 1.05 },
@@ -794,6 +910,15 @@ export function isInsideClearZone(x: number, z: number, margin = 0.8): boolean {
   for (const sign of SIGNPOSTS) {
     if (Math.hypot(x - sign.x, z - sign.z) <= 1.8 + margin) return true;
   }
+  // Phase 1 cozy spots & landmarks
+  if (Math.hypot(x - CAMPFIRE_POS.x, z - CAMPFIRE_POS.z) <= 2.6 + margin) return true;
+  if (Math.hypot(x - DELIVERY_PORT_POS.x, z - DELIVERY_PORT_POS.z) <= 5.2 + margin) return true;
+  if (Math.hypot(x - SHRINE_POS.x, z - SHRINE_POS.z) <= 6.8 + margin) return true;
+  if (Math.hypot(x - WATERFALL_POS.x, z - WATERFALL_POS.z) <= 8.2 + margin) return true;
+  if (Math.hypot(x - PICNIC_POS.x, z - PICNIC_POS.z) <= 6.0 + margin) return true;
+  for (const b of VILLAGE_BENCHES) {
+    if (Math.hypot(x - b.x, z - b.z) <= 1.8 + margin) return true;
+  }
   return false;
 }
 
@@ -842,7 +967,34 @@ export function getSurfaceAt(x: number, z: number): 'grass' | 'stone' | 'wood' {
   }
   // Cobblestone village lanes
   if (minPathEdgeDistance(x, z, 'cobble') <= 0.15) return 'stone';
+  // Delivery Port wooden pier
+  if (Math.abs(x - DELIVERY_PORT_PIER_CENTER.x) <= 2.6 && Math.abs(z - DELIVERY_PORT_PIER_CENTER.z) <= 1.8) {
+    return 'wood';
+  }
   return 'grass';
+}
+
+/** Returns 0..1 spatialized river/bridge/pond/waterfall ambient volume based on proximity. */
+export function getWaterAmbienceVolume(x: number, z: number): number {
+  let best = 0;
+  // Meadow brook & east bridge
+  if (z >= BROOK_Z_MIN - 14 && z <= BROOK_Z_MAX + 14) {
+    const cx = getBrookCenterX(Math.max(BROOK_Z_MIN, Math.min(BROOK_Z_MAX, z)));
+    const dz = z < BROOK_Z_MIN ? BROOK_Z_MIN - z : z > BROOK_Z_MAX ? z - BROOK_Z_MAX : 0;
+    const d = Math.hypot(x - cx, dz);
+    if (d < 22) best = Math.max(best, Math.pow(1 - d / 22, 1.4));
+  }
+  // Heart-Tree Pond
+  const pondDist = Math.hypot(x - POND_POS.x, z - POND_POS.z);
+  if (pondDist < 16) {
+    best = Math.max(best, Math.pow(1 - pondDist / 16, 1.5) * 0.72);
+  }
+  // Waterfall Overlook (stronger rushing cascade sound)
+  const fallDist = Math.hypot(x - WATERFALL_POS.x, z - WATERFALL_POS.z);
+  if (fallDist < 24) {
+    best = Math.max(best, Math.pow(1 - fallDist / 24, 1.3) * 1.15);
+  }
+  return Math.min(1, best);
 }
 
 /** Returns the zone containing (x, z), picking the closest center if radii overlap. */
@@ -866,13 +1018,15 @@ function resolveAgainstColliderList(
   rx: number,
   rz: number,
   r: number,
-  onBridge: boolean
+  onBridge: boolean,
+  jumpY: number
 ): void {
   let x = rx;
   let z = rz;
 
   for (let i = 0; i < list.length; i++) {
     const c = list[i];
+    if (c.jumpable && jumpY >= (c.height ?? 0.72)) continue;
     if (c.kind === 'circle') {
       if (c.exemptBridge && onBridge) continue;
       const dx = x - c.x;
@@ -952,9 +1106,10 @@ function resolveAgainstColliderList(
 /**
  * Resolves circle-vs-world-bounds, circle-vs-circle (props, pond shoreline, tree trunks),
  * circle-vs-AABB (buildings, stalls, raised garden beds), and circle-vs-capsule (fences).
+ * When `jumpY` clears a low `jumpable` collider's height, it is skipped cleanly.
  * Reuses a shared `{ x, z }` result object to avoid per-frame allocations.
  */
-export function resolveCollisions(x: number, z: number, radius = 0.48): Vec2 {
+export function resolveCollisions(x: number, z: number, radius = 0.48, jumpY = 0): Vec2 {
   let rx = x;
   let rz = z;
   const r = Math.max(0.1, radius);
@@ -962,12 +1117,12 @@ export function resolveCollisions(x: number, z: number, radius = 0.48): Vec2 {
   for (let pass = 0; pass < 3; pass++) {
     const onBridge = isOnBridge(rx, rz);
 
-    resolveAgainstColliderList(COLLIDERS, rx, rz, r, onBridge);
+    resolveAgainstColliderList(COLLIDERS, rx, rz, r, onBridge, jumpY);
     rx = resolvedOut.x;
     rz = resolvedOut.z;
 
     if (treeColliders.length > 0) {
-      resolveAgainstColliderList(treeColliders, rx, rz, r, onBridge);
+      resolveAgainstColliderList(treeColliders, rx, rz, r, onBridge, jumpY);
       rx = resolvedOut.x;
       rz = resolvedOut.z;
     }
@@ -992,23 +1147,24 @@ export function resolveMovement(
   fromZ: number,
   dx: number,
   dz: number,
-  radius = 0.48
+  radius = 0.48,
+  jumpY = 0
 ): Vec2 {
   let rx = fromX;
   let rz = fromZ;
 
   if (Math.abs(dx) > 1e-6) {
-    const stepX = resolveCollisions(rx + dx, rz, radius);
+    const stepX = resolveCollisions(rx + dx, rz, radius, jumpY);
     rx = stepX.x;
     rz = stepX.z;
   }
   if (Math.abs(dz) > 1e-6) {
-    const stepZ = resolveCollisions(rx, rz + dz, radius);
+    const stepZ = resolveCollisions(rx, rz + dz, radius, jumpY);
     rx = stepZ.x;
     rz = stepZ.z;
   }
   if (Math.abs(dx) <= 1e-6 && Math.abs(dz) <= 1e-6) {
-    return resolveCollisions(rx, rz, radius);
+    return resolveCollisions(rx, rz, radius, jumpY);
   }
 
   resolvedOut.x = rx;

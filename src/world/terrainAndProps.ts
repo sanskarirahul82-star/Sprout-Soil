@@ -36,7 +36,6 @@ import {
   WELL_POS,
   WINDMILL_POS,
   WORKSHOP_BUILDING_POS,
-  WORKSHOP_INTERACT_POS,
   WORKSHOP_LUMBER_POS,
   WORLD_BOUNDS,
   ZONES,
@@ -65,7 +64,6 @@ export interface WorldPropsRefs {
   windowGlowMats: THREE.MeshToonMaterial[];
   goldenVane: THREE.Mesh;
   mailboxFlag: THREE.Group;
-  zoneLights: THREE.PointLight[];
 }
 
 interface SeasonPalette {
@@ -521,7 +519,7 @@ export class TerrainAndProps {
       this.buildSignpost(def);
     }
 
-    // 8. Warm Dusk Lanterns + 4 curated zone PointLights
+    // 8. Warm Dusk Lanterns (emissive bulbs + additive halo sprites — ZERO PointLights for 60 FPS WebView!)
     const lanternBulbs: THREE.MeshBasicMaterial[] = [];
     const lanternHalos: THREE.SpriteMaterial[] = [];
     for (const l of LANTERN_POSITIONS) {
@@ -529,19 +527,6 @@ export class TerrainAndProps {
       lanternBulbs.push(built.bulbMat);
       lanternHalos.push(built.haloMat);
     }
-    const zoneLightCoords: Array<[number, number, number, number]> = [
-      [0, 3.1, 4.6, 15],
-      [MARKET_PLAZA_CENTER.x, 3.3, MARKET_PLAZA_CENTER.z - 0.5, 17],
-      [WORKSHOP_INTERACT_POS.x, 3.2, WORKSHOP_INTERACT_POS.z, 16],
-      [HEART_TREE_INTERACT_POS.x, 3.8, HEART_TREE_INTERACT_POS.z - 0.6, 18],
-    ];
-    const zoneLights = zoneLightCoords.map(([x, y, z, dist]) => {
-      const pl = new THREE.PointLight('#ffd382', 0, dist, 1.5);
-      pl.position.set(x, y, z);
-      pl.visible = false;
-      this.group.add(pl);
-      return pl;
-    });
 
     // 9. Open Pastoral Groves (ALL InstancedMesh!), Hill Boulders, Roadside Flowers & Swaying Grass
     this.buildInstancedPastoralGroves();
@@ -560,7 +545,6 @@ export class TerrainAndProps {
       windowGlowMats,
       goldenVane,
       mailboxFlag,
-      zoneLights,
     };
   }
 
@@ -3071,11 +3055,6 @@ export class TerrainAndProps {
     const hybridRatio = Math.min(1, state.stats.hybridsDiscovered / 5);
     this.heartMagicFactor = THREE.MathUtils.clamp(cropRatio * 0.62 + hybridRatio * 0.38, 0.18, 1.0);
 
-    const lampTint = this.isBlossomLanterns ? this.blossomLampColor : this.warmLampColor;
-    for (let i = 0; i < this.refs.zoneLights.length; i++) {
-      this.refs.zoneLights[i].color.copy(lampTint);
-    }
-
     if (state.season !== this.lastSeason) {
       this.lastSeason = state.season;
       const pal = SEASON_PALETTES[state.season];
@@ -3097,8 +3076,13 @@ export class TerrainAndProps {
   ): void {
     const pal = SEASON_PALETTES[this.lastSeason ?? 'spring'];
     const isRain = weather === 'rain';
+    const isDrizzle = weather === 'drizzle';
+    const isBreezy = weather === 'breezy';
+    const isMist = weather === 'mist';
+    const windBoost = isBreezy ? 1.88 : isRain ? 1.65 : isDrizzle ? 1.18 : isMist ? 0.72 : 1.0;
 
     this.grassMat.uniforms.uTime.value = elapsed;
+    this.grassMat.uniforms.uWindMult.value = windBoost;
     const baseFogHex =
       phase === 'morning'
         ? pal.fogMorning
@@ -3109,29 +3093,34 @@ export class TerrainAndProps {
         : pal.fogNight;
     this.fogColorScratch.set(baseFogHex);
     if (isRain) this.fogColorScratch.lerp(this.rainFogTint, 0.56);
+    else if (isDrizzle) this.fogColorScratch.lerp(this.rainFogTint, 0.32);
+    else if (isMist) this.fogColorScratch.lerp(new THREE.Color('#dbe6e8'), 0.48);
     this.grassMat.uniforms.uFogColor.value.copy(this.fogColorScratch);
     this.grassMat.uniforms.uFogDensity.value = isRain
       ? 0.0095
+      : isMist
+      ? 0.0115
+      : isDrizzle
+      ? 0.0068
       : phase === 'sunset'
       ? 0.0054
       : phase === 'golden'
       ? 0.0044
       : 0.0040;
     this.grassMat.uniforms.uLightMult.value =
-      THREE.MathUtils.lerp(1.0, 0.54, nightGlow) * (isRain ? 0.85 : 1.0);
+      THREE.MathUtils.lerp(1.0, 0.54, nightGlow) * (isRain ? 0.84 : isDrizzle ? 0.92 : isMist ? 0.94 : 1.0);
 
     // Steadily spinning windmill sails & weathervane
-    this.windmillSails.rotation.z -= dt * (isRain ? 1.15 : 0.72);
+    this.windmillSails.rotation.z -= dt * (0.72 * windBoost);
     if (this.refs.goldenVane.visible) {
-      this.refs.goldenVane.rotation.y += dt * 1.45;
-      this.houseWeathervane.rotation.y -= dt * 1.2;
+      this.refs.goldenVane.rotation.y += dt * 1.45 * Math.min(1.5, windBoost);
+      this.houseWeathervane.rotation.y -= dt * 1.2 * Math.min(1.5, windBoost);
     }
 
     if (this.hasUnreadMail) {
       this.refs.mailboxFlag.rotation.x = Math.sin(elapsed * 3.4) * 0.14;
     }
 
-    const windBoost = isRain ? 1.45 : 1.0;
     for (let i = 0; i < this.windSwayNodes.length; i++) {
       const node = this.windSwayNodes[i];
       node.obj.rotation.z = Math.sin(elapsed * node.speed + node.phase) * node.ampZ * windBoost;
@@ -3149,16 +3138,17 @@ export class TerrainAndProps {
     this.brookWater.position.y = 0.042 + Math.sin(elapsed * 1.85) * 0.007;
     for (let i = 0; i < this.pondRipples.length; i++) {
       const r = this.pondRipples[i];
-      const cycle = (elapsed * (isRain ? 0.65 : 0.34) + r.userData.phase) % 1;
+      const cycle = (elapsed * (isRain ? 0.65 : isDrizzle ? 0.48 : 0.34) + r.userData.phase) % 1;
       const s = 0.45 + cycle * 2.4;
       r.scale.set(s, s, 1);
-      (r.material as THREE.MeshBasicMaterial).opacity = (1 - cycle) * (isRain ? 0.58 : 0.36);
+      (r.material as THREE.MeshBasicMaterial).opacity =
+        (1 - cycle) * (isRain ? 0.58 : isDrizzle ? 0.46 : 0.36);
     }
 
-    // Dusk/Night lanterns
+    // Dusk/Night lanterns (pure emissive + additive halo sprites — ZERO PointLights)
     const activeBulbColor = this.isBlossomLanterns ? this.blossomLampColor : this.warmLampColor;
     const activeHaloColor = this.isBlossomLanterns ? this.blossomHaloColor : this.warmHaloColor;
-    const glowAmt = Math.min(1, Math.max(0, (nightGlow - 0.08) / 0.85));
+    const glowAmt = Math.min(1, Math.max(0, (nightGlow - 0.06) / 0.82));
     const flicker = 0.94 + Math.sin(elapsed * 4.2) * 0.06;
 
     for (let i = 0; i < this.refs.lanternBulbs.length; i++) {
@@ -3166,14 +3156,7 @@ export class TerrainAndProps {
         .copy(this.lanternBulbBaseColor)
         .lerp(activeBulbColor, 0.35 + glowAmt * 0.65);
       this.refs.lanternHalos[i].color.copy(activeHaloColor);
-      this.refs.lanternHalos[i].opacity = glowAmt * 0.72 * flicker;
-    }
-    for (let i = 0; i < this.refs.zoneLights.length; i++) {
-      const pl = this.refs.zoneLights[i];
-      pl.visible = glowAmt > 0.01;
-      if (pl.visible) {
-        pl.intensity = glowAmt * 4.2 * (0.94 + Math.sin(elapsed * 3.1 + i * 1.7) * 0.06);
-      }
+      this.refs.lanternHalos[i].opacity = glowAmt * 0.82 * flicker;
     }
 
     for (let i = 0; i < this.refs.windowGlowMats.length; i++) {
