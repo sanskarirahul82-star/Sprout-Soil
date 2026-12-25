@@ -218,6 +218,13 @@ export function createInitialState(): GameState {
     storyFlags: {},
     personality: { shy: 0, bold: 0, teasing: 0 },
     unlockedJournalPages: ['page_1'],
+    coupleOutfit: 'classic',
+    unlockedPolaroids: [],
+    polaroidDates: {},
+    walkingWithMei: false,
+    endingId: null,
+    unlockedEndings: [],
+    piesBaked: 0,
     letters: [
       {
         id: 'welcome_letter',
@@ -391,6 +398,13 @@ export function hydrateState(saved: Partial<GameState> | null): GameState {
     unlockedJournalPages: Array.isArray(saved.unlockedJournalPages)
       ? Array.from(new Set(['page_1', ...saved.unlockedJournalPages]))
       : ['page_1'],
+    coupleOutfit: saved.coupleOutfit ?? 'classic',
+    unlockedPolaroids: Array.isArray(saved.unlockedPolaroids) ? Array.from(new Set(saved.unlockedPolaroids)) : [],
+    polaroidDates: saved.polaroidDates && typeof saved.polaroidDates === 'object' ? { ...saved.polaroidDates } : {},
+    walkingWithMei: Boolean(saved.walkingWithMei),
+    endingId: saved.endingId ?? null,
+    unlockedEndings: Array.isArray(saved.unlockedEndings) ? Array.from(new Set(saved.unlockedEndings)) : [],
+    piesBaked: typeof saved.piesBaked === 'number' && Number.isFinite(saved.piesBaked) ? saved.piesBaked : 0,
     letters: Array.isArray(saved.letters) ? saved.letters : fresh.letters,
     cosmetics: { ...fresh.cosmetics, ...(saved.cosmetics ?? {}) },
     stats: {

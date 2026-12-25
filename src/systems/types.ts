@@ -6,6 +6,12 @@ export type VoiceCharacterId = VillagerId | 'rowan';
 export type Expression = 'happy' | 'blush' | 'shy' | 'surprised' | 'warm' | 'thoughtful' | 'proud';
 export type PersonalityTrait = 'shy' | 'bold' | 'teasing';
 export type PersonalityTraits = Record<PersonalityTrait, number>;
+export type CoupleOutfitId = 'classic' | 'meadow' | 'rainy' | 'starlight' | 'autumn';
+export type EndingId =
+  | 'lantern_lit_forever'
+  | 'quiet_roots'
+  | 'wildflower_mischief'
+  | 'heart_of_the_valley';
 
 export interface DialogueLogEntry {
   speaker: VillagerId;
@@ -282,6 +288,13 @@ export interface GameState {
   storyFlags: Record<string, boolean>;
   personality: PersonalityTraits;
   unlockedJournalPages: string[];
+  coupleOutfit: CoupleOutfitId;
+  unlockedPolaroids: string[];
+  polaroidDates: Record<string, string>;
+  walkingWithMei: boolean;
+  endingId: EndingId | null;
+  unlockedEndings: EndingId[];
+  piesBaked: number;
   letters: LetterEntry[];
   cosmetics: CosmeticUpgrades;
   stats: GameStats;

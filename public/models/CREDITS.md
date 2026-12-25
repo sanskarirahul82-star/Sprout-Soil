@@ -1,26 +1,26 @@
-# Character Models — Attribution & Drop-In Guide
+# Character Models — Drop-In `.glb` Pipeline Guide
 
-The `.glb` files in this directory are **Kenney Mini Characters** (CC0 1.0 Universal Public Domain Dedication), sourced from [kenney.nl](https://kenney.nl) via the public CC0 mirror in `adityaagarw/Pantheon`.
+All legacy stubby/blocky Kenney Mini Character `.glb` assets have been removed. By default, Sprout & Soil renders built-in, properly proportioned stylized 3D humanoids (~5.5 heads tall, natural slender torsos, tapered multi-segment limbs, sculpted hair, and warm painted canvas facial textures).
 
-- License: **CC0 1.0 Universal** (no attribution required; credit to *Kenney, www.kenney.nl* appreciated).
-- Shared texture: `Textures/colormap.png` (referenced relative to each `.glb`).
+## Dropping In Custom `.glb` Models
 
-## Model Mapping
+Drop any rigged `.glb` humanoid into `public/models/` using one of these filenames:
 
-| File | Character | Source Asset |
-| --- | --- | --- |
-| `rowan.glb` | Rowan (Player) | `character-male-a.glb` |
-| `mei.glb` | Mei (Botanist) | `character-female-a.glb` |
-| `barnaby.glb` | Barnaby (Carpenter) | `character-male-f.glb` |
-| `sora.glb` | Sora (Merchant) | `character-female-f.glb` |
-| `kiki.glb` | Kiki (Forager) | `character-female-c.glb` |
-| `townsfolk_1.glb` | Pip | `character-male-b.glb` |
-| `townsfolk_2.glb` | Mabel | `character-female-b.glb` |
-| `townsfolk_3.glb` | Toby | `character-male-d.glb` |
-| `townsfolk_4.glb` | Wren | `character-female-e.glb` |
-| `townsfolk_5.glb` | Bram | `character-male-e.glb` |
-| `townsfolk_6.glb` | Lina | `character-female-d.glb` |
+| File | Character |
+| --- | --- |
+| `rowan.glb` | Rowan (Player) |
+| `mei.glb` | Mei (Botanist) |
+| `sora.glb` | Sora (Merchant) |
+| `barnaby.glb` | Barnaby (Carpenter) |
+| `kiki.glb` | Kiki (Forager) |
 
-## Replacing With Custom `.glb` Models
+## Automatic Normalization & Blending
 
-Drop any rigged `.glb` humanoid (ideally containing `Idle`/`idle` and `Walk`/`walk` animation clips, optional `interact`/`sprint`) into `public/models/` with one of the filenames above. `CharacterModelLoader` automatically normalizes height, grounds the feet at `y = 0`, aligns forward facing (`+Z`), converts PBR materials to cohesive cel-shaded `MeshToonMaterial` with the shared gradient map, and falls back to the articulated low-poly humanoid rig if a model fails to load.
+`CharacterModelLoader` automatically:
+1. Detects whether a real binary `.glb` exists at the URL (skipping HTML SPA fallbacks cleanly without console errors).
+2. Normalizes the model height to **`1.7` world units** (`targetHeight = 1.7` by default).
+3. Grounds the feet flush at **`y = 0`** and centers X/Z.
+4. Preserves embedded PBR textures while converting materials to a warm cel-shaded `MeshToonMaterial` with the shared gradient map and subtle rim highlight.
+5. Smoothly cross-fades **`Idle`**, **`Walk`**, **`Run`**, **`Jump`**, and optional **`Interact`** animation clips via `THREE.AnimationMixer`.
+
+If a `.glb` is not present (or fails to load), the built-in stylized humanoid rig is used seamlessly.

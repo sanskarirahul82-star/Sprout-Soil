@@ -222,6 +222,12 @@ export class SceneManager {
     this.terrain.syncUpgrades(state);
     this.livingWorld.syncState(state);
     this.phase2World.syncState(state);
+    // Post-story cozy life: Mei visits the homestead garden when partnered or ch 6+
+    const meiVisitsFarm =
+      Boolean(state.storyFlags.mei_partner || state.villagers.mei.chapter >= 6) &&
+      !this.villagers.isWalkingTogether();
+    this.villagers.setMeiVisitingFarm(meiVisitsFarm);
+
     setPhase2ColliderActive(
       state.scarecrowBuilt,
       state.orchard.map((o) => o.species !== null),
@@ -236,6 +242,25 @@ export class SceneManager {
       const chapterReady = vs.chapter < HEART_THRESHOLDS.length && vs.hearts >= threshold;
       this.villagers.setBubbleVisible(vid, !vs.talkedToday || chapterReady);
     }
+  }
+
+  public setWalkTogether(active: boolean): void {
+    this.villagers.setWalkTogether(active);
+    if (!active) {
+      this.player.setSharedUmbrella(false);
+    }
+  }
+
+  public isWalkingTogether(): boolean {
+    return this.villagers.isWalkingTogether();
+  }
+
+  public applyCoupleOutfit(
+    rowan: { outfit: string; accent: string; trousers: string; boots: string; hatColor: string },
+    mei: { outfit: string; accent: string; trousers: string; boots: string; hatColor: string }
+  ): void {
+    this.player.setOutfitColors(rowan);
+    this.villagers.setMeiOutfitColors(mei);
   }
 
   public updateInteractTarget(
@@ -332,8 +357,12 @@ export class SceneManager {
     this.livingWorld.update(dt, elapsed, nightGlow, state.weather, state.puddleWetness);
     this.phase2World.update(dt, elapsed, this.player.position);
     this.valleyAtmosphere.update(dt, elapsed, this.player.position);
+    const walkingTogether = this.villagers.isWalkingTogether();
+    const isRaining = state.weather === 'rain' || state.weather === 'drizzle';
+    this.player.setSharedUmbrella(walkingTogether && isRaining);
+
     const didFootstep = this.player.update(dt, moveSpeed, maxSpeed, nightGlow);
-    this.villagers.update(elapsed, dt);
+    this.villagers.update(elapsed, dt, this.player.position, this.player.yaw);
 
     const emitMist = elapsed - this.lastSprinklerBurst > 0.24;
     if (emitMist) this.lastSprinklerBurst = elapsed;

@@ -380,6 +380,9 @@ export class TerrainAndProps {
   private readonly heartRuneMat: THREE.MeshToonMaterial;
   private readonly heartGlowMat: THREE.MeshToonMaterial;
   private readonly heartHaloMat: THREE.SpriteMaterial;
+  private readonly heartLeafPuffs: Array<{ mesh: THREE.Mesh; baseScale: THREE.Vector3; minStage: number }> = [];
+  private readonly heartBlossomClusters: Array<{ mesh: THREE.Mesh; baseScale: number; minStage: number }> = [];
+  private readonly heartGlowingRoots: THREE.Mesh[] = [];
   private readonly windSwayNodes: SwayNode[] = [];
   private readonly banners: SwayNode[] = [];
   private readonly windmillSails: THREE.Group;
@@ -2290,7 +2293,7 @@ export class TerrainAndProps {
     trunk.receiveShadow = false;
     hg.add(trunk);
 
-    // 6 graceful curved TubeGeometry root buttresses
+    // 6 graceful curved TubeGeometry root buttresses + bioluminescent spirit root veins
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2 + 0.3;
       const ca = Math.cos(a);
@@ -2305,6 +2308,18 @@ export class TerrainAndProps {
       root.castShadow = false;
       root.receiveShadow = false;
       hg.add(root);
+
+      // Glowing spirit vein riding just above each root buttress (revealed as story chapters progress)
+      const veinCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(ca * 1.24, 2.38, sa * 1.24),
+        new THREE.Vector3(ca * 2.18, 1.24, sa * 2.18),
+        new THREE.Vector3(ca * 3.45, 0.24, sa * 3.45),
+        new THREE.Vector3(ca * 4.35, 0.08, sa * 4.35),
+      ]);
+      const vein = new THREE.Mesh(new THREE.TubeGeometry(veinCurve, 10, 0.09, 6, false), this.heartGlowMat);
+      vein.visible = false;
+      hg.add(vein);
+      this.heartGlowingRoots.push(vein);
     }
 
     // Glowing spirit heart hollow
@@ -2337,37 +2352,68 @@ export class TerrainAndProps {
       hg.add(br);
     }
 
-    // Grand swaying layered spirit canopy
+    // Grand swaying layered spirit canopy (grows leaves & blossoms as story chapters progress)
     const canopyGroup = new THREE.Group();
     canopyGroup.position.set(0, 7.6, 0);
     const blossomSpiritMat = createToonMaterial({
       color: '#f7d6e3',
       map: getProceduralTexture('foliage', 1.5, 1.5),
       emissive: '#f59bc0',
-      emissiveIntensity: 0.16,
-      rimStrength: 0.34,
+      emissiveIntensity: 0.22,
+      rimStrength: 0.36,
       rimColor: '#fff6d6',
     });
     const puffGeo = new THREE.IcosahedronGeometry(1, 2);
-    const puffs: Array<[number, number, number, number, boolean]> = [
-      [0, 2.7, 0, 3.6, false],
-      [-3.3, 1.2, 1.0, 2.65, false],
-      [3.3, 1.4, 0.7, 2.75, false],
-      [0.2, 1.5, -2.6, 2.8, false],
-      [-1.5, 1.2, 2.5, 2.25, true],
-      [2.3, 1.0, 2.0, 2.1, true],
-      [-2.7, 2.4, -1.6, 2.35, false],
-      [2.6, 2.6, -1.5, 2.2, false],
-      [0, 4.1, 0.2, 2.25, true],
+    const puffs: Array<[number, number, number, number, boolean, number]> = [
+      [0, 2.7, 0, 3.6, false, 0],
+      [-3.3, 1.2, 1.0, 2.65, false, 0],
+      [3.3, 1.4, 0.7, 2.75, false, 1],
+      [0.2, 1.5, -2.6, 2.8, false, 1],
+      [-1.5, 1.2, 2.5, 2.25, true, 2],
+      [2.3, 1.0, 2.0, 2.1, true, 3],
+      [-2.7, 2.4, -1.6, 2.35, false, 2],
+      [2.6, 2.6, -1.5, 2.2, false, 3],
+      [0, 4.1, 0.2, 2.25, true, 4],
+      [-2.1, 3.6, 1.4, 1.75, true, 5],
+      [2.2, 3.4, 1.2, 1.85, true, 5],
     ];
-    for (const [px, py, pz, r, isBlossom] of puffs) {
+    for (const [px, py, pz, r, isBlossom, minStage] of puffs) {
       const puff = new THREE.Mesh(puffGeo, isBlossom ? blossomSpiritMat : this.spiritLeafMat);
       puff.position.set(px, py, pz);
-      puff.scale.set(r * 1.18, r * 0.74, r * 1.14);
+      const baseScale = new THREE.Vector3(r * 1.18, r * 0.74, r * 1.14);
+      puff.scale.copy(baseScale);
       puff.castShadow = false;
       puff.receiveShadow = false;
       canopyGroup.add(puff);
+      this.heartLeafPuffs.push({ mesh: puff, baseScale, minStage });
     }
+
+    // Extra delicate spirit blossom clusters revealed progressively across chapters 1..6
+    const flowerGeo = new THREE.SphereGeometry(0.28, 7, 6);
+    const goldFlowerMat = createFlatToonMaterial('#ffe699', {
+      emissive: '#ffbf59',
+      emissiveIntensity: 0.45,
+    });
+    const pinkFlowerMat = createFlatToonMaterial('#ffb8d2', {
+      emissive: '#f582b0',
+      emissiveIntensity: 0.35,
+    });
+    for (let i = 0; i < 18; i++) {
+      const a = (i / 18) * Math.PI * 2;
+      const rad = 2.6 + (i % 3) * 1.1;
+      const fy = 0.8 + (i % 4) * 0.9;
+      const flower = new THREE.Mesh(flowerGeo, i % 3 === 0 ? goldFlowerMat : pinkFlowerMat);
+      flower.position.set(Math.cos(a) * rad, fy, Math.sin(a) * rad);
+      flower.scale.setScalar(0.01);
+      flower.visible = false;
+      canopyGroup.add(flower);
+      this.heartBlossomClusters.push({
+        mesh: flower,
+        baseScale: 0.9 + (i % 3) * 0.25,
+        minStage: Math.min(5, Math.floor(i / 3)),
+      });
+    }
+
     hg.add(canopyGroup);
     this.windSwayNodes.push({ obj: canopyGroup, phase: 0.2, ampZ: 0.018, ampX: 0.014, speed: 0.68 });
 
@@ -3142,6 +3188,33 @@ export class TerrainAndProps {
     this.houseWeathervane.visible = state.cosmetics.goldenWeathervane;
     this.isBlossomLanterns = state.cosmetics.blossomLanterns;
     this.isAuroraFireflies = state.cosmetics.auroraFireflies;
+
+    // Heart-Tree visual restoration: physically grow leaves, blossoms & glowing roots per chapter
+    const restored = Boolean(
+      state.storyFlags.heart_tree_restored || state.storyFlags.mei_confession_done
+    );
+    const chapterStage = restored ? 6 : Math.min(6, Math.max(state.villagers.mei.chapter, state.stats.hybridsDiscovered > 0 ? 3 : state.storyFlags.heart_tree_seen ? 1 : 0));
+    const leafFactor = 0.62 + (chapterStage / 6) * 0.44;
+    for (let i = 0; i < this.heartLeafPuffs.length; i++) {
+      const entry = this.heartLeafPuffs[i];
+      const unlocked = chapterStage >= entry.minStage;
+      entry.mesh.visible = unlocked || entry.minStage <= 1;
+      const mult = unlocked ? leafFactor : 0.42;
+      entry.mesh.scale.copy(entry.baseScale).multiplyScalar(mult);
+    }
+    for (let i = 0; i < this.heartBlossomClusters.length; i++) {
+      const bl = this.heartBlossomClusters[i];
+      const show = chapterStage >= bl.minStage && chapterStage >= 1;
+      bl.mesh.visible = show;
+      if (show) {
+        const s = bl.baseScale * (0.65 + (chapterStage / 6) * 0.55);
+        bl.mesh.scale.setScalar(s);
+      }
+    }
+    for (let i = 0; i < this.heartGlowingRoots.length; i++) {
+      this.heartGlowingRoots[i].visible = chapterStage >= i + 1 || restored;
+    }
+    this.heartGlowMat.emissiveIntensity = 0.45 + (chapterStage / 6) * 1.1;
 
     // Live farmhouse roof repaint (#32)
     if (this.farmhouseRoofMat && state.roofColor !== this.lastRoofColor) {
