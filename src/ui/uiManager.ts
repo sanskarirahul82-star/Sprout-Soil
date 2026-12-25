@@ -1,6 +1,7 @@
 import { CROP_LIST, getCrop, isCropPurchasable } from '../crops/cropData';
 import { HYBRID_RECIPES } from '../crops/hybridRules';
 import { VILLAGERS, VILLAGER_ORDER } from '../story/characters';
+import { GRANDMOTHER_JOURNAL_PAGES, getAllGiftableItems } from '../story/phase3Data';
 import type { ActiveDialogueView } from '../story/storyEngine';
 import { getCropSellPrice, getSeedBuyPrice } from '../systems/economy';
 import type { OtaSnapshot } from '../systems/otaUpdater';
@@ -26,14 +27,17 @@ import {
   getBarnabyDiscount,
   getBedUnlockCost,
   getBeehiveCost,
+  getDominantTrait,
   getGreenhouseCost,
   getSprinklerCost,
   getWateringCanCost,
   seasonLabel,
+  traitLabel,
 } from '../systems/state';
 import type {
   ArtisanMachineId,
   DailyLedger,
+  DialogueLogEntry,
   FruitTreeSpecies,
   GameState,
   InventorySortMode,
@@ -115,6 +119,7 @@ export interface UiActions {
   recenterCamera: () => void;
   advanceDialogue: () => void;
   chooseDialogue: (index: number) => void;
+  getDialogueLog: () => DialogueLogEntry[];
   openSheet: (sheet: SheetId, tab?: string) => void;
   onSoundClick: () => void;
   /** Normalized thumbstick vector: x right (-1..1), y forward/up (-1..1) */
@@ -190,6 +195,7 @@ export class UiManager {
   private lastDialogueNodeKey = '';
   private lastRevealedLength = 0;
   private speakingTimer: number | null = null;
+  private dialogueLogOpen = false;
 
   // Explicit lock state so a bed mini-game or harvest cannot be triggered twice
   private activeMiniGame: { kind: MiniGameKind; bedId: number } | null = null;
@@ -1159,6 +1165,10 @@ export class UiManager {
     const isMuted = !state.settings.musicEnabled && !state.settings.sfxEnabled;
     const quest = computeQuestObjective(state, this.actions, (msg) => this.showToast(msg));
 
+    const meiVs = state.villagers.mei;
+    const meiHeartPct = meiVs.hearts >= 10 ? 100 : meiVs.xp % 100;
+    const meiCanGift = !meiVs.giftedToday && getAllGiftableItems(state, 'mei').length > 0;
+
     const sig = [
       state.coins,
       state.heirloomSeeds,
@@ -1168,6 +1178,9 @@ export class UiManager {
       clockText,
       weatherLabel,
       zoneName ?? '',
+      meiVs.hearts,
+      meiHeartPct,
+      meiCanGift ? 'g' : 'n',
       quest.text,
       quest.ready ? '1' : '0',
       journalBadge,
@@ -1204,11 +1217,19 @@ export class UiManager {
               <span class="ss-stat-weather-label">${weatherLabel}</span>
             </div>
           </div>
-          ${
-            zoneName
-              ? `<div class="ss-hud-zone-badge" aria-label="Current zone">${escapeHtml(zoneName)}</div>`
-              : ''
-          }
+          <div class="ss-hud-subrow">
+            ${
+              zoneName
+                ? `<div class="ss-hud-zone-badge" aria-label="Current zone">${escapeHtml(zoneName)}</div>`
+                : ''
+            }
+            <button class="ss-mei-heart-pill ${meiCanGift ? 'gift-ready' : ''}" id="btn-mei-heart" title="Mei Bond: Heart ${meiVs.hearts}/10 (${meiHeartPct}%)" aria-label="Mei heart level ${meiVs.hearts}">
+              <span class="ss-mei-heart-icon">♥</span>
+              <span class="ss-mei-heart-label">Mei ${meiVs.hearts}</span>
+              <span class="ss-mei-heart-bar"><span class="ss-mei-heart-fill" style="width:${meiHeartPct}%"></span></span>
+              ${meiCanGift ? `<span class="ss-mei-gift-dot" title="Gift ready"></span>` : ''}
+            </button>
+          </div>
         </div>
 
         <div class="ss-hud-right">
@@ -1237,6 +1258,10 @@ export class UiManager {
       </div>
     `;
 
+    this.hudEl.querySelector('#btn-mei-heart')?.addEventListener('click', () => {
+      this.actions.onSoundClick();
+      this.actions.openSheet('villagers', 'neighbors');
+    });
     this.hudEl.querySelector('#btn-quest-obj')?.addEventListener('click', () => {
       this.actions.onSoundClick();
       quest.action();
@@ -1553,6 +1578,7 @@ export class UiManager {
       this.lastSpeakerKey = '';
       this.lastDialogueNodeKey = '';
       this.lastRevealedLength = 0;
+      this.dialogueLogOpen = false;
       if (this.speakingTimer !== null) {
         window.clearTimeout(this.speakingTimer);
         this.speakingTimer = null;
@@ -1566,6 +1592,36 @@ export class UiManager {
     this.isHarvesting = false;
 
     this.emitVoiceBlipsForView(view);
+
+    const logEntries = this.dialogueLogOpen ? this.actions.getDialogueLog() : [];
+    const logOverlayHtml = this.dialogueLogOpen
+      ? `<div class="vn-log-overlay" id="vn-log-overlay">
+          <div class="vn-log-panel">
+            <div class="vn-log-header">
+              <span>Dialogue Log</span>
+              <button class="vn-log-close" id="btn-vn-log-close" type="button" aria-label="Close Log">✕</button>
+            </div>
+            <div class="vn-log-scroll" id="vn-log-scroll">
+              ${
+                logEntries.length === 0
+                  ? `<div class="vn-log-empty">No recent lines yet.</div>`
+                  : logEntries
+                      .map((entry) => {
+                        const ep = VILLAGERS[entry.speaker];
+                        return `<div class="vn-log-row">
+                          <div class="vn-log-speaker" style="color:${ep.color}">
+                            <span>${escapeHtml(ep.name)}</span>
+                            <span class="vn-log-expr">${escapeHtml(entry.expression)}</span>
+                          </div>
+                          <div class="vn-log-text">${escapeHtml(entry.text)}</div>
+                        </div>`;
+                      })
+                      .join('')
+              }
+            </div>
+          </div>
+        </div>`
+      : '';
 
     if (view.isCard) {
       this.lastSpeakerKey = `card_${view.scriptTitle}`;
@@ -1589,6 +1645,7 @@ export class UiManager {
       const speakerKey = `${view.speaker}_${view.expression}`;
       const shouldBounce = speakerKey !== this.lastSpeakerKey;
       this.lastSpeakerKey = speakerKey;
+      const canGiftNow = !vs.giftedToday && getAllGiftableItems(state, view.speaker).length > 0 && !view.scriptTitle.startsWith('Daily Gift');
 
       this.vnEl.innerHTML = `
         <div class="vn-layer" id="vn-backdrop">
@@ -1618,21 +1675,62 @@ export class UiManager {
                 <span class="vn-name-role">${escapeHtml(profile.title)}</span>
                 <span class="vn-name-heart">♥${vs.hearts}</span>
               </div>
+              <div class="vn-box-actions">
+                ${
+                  canGiftNow
+                    ? `<button class="vn-mini-btn vn-gift-btn" id="btn-vn-gift" type="button" title="Give Daily Gift">🎁 Gift</button>`
+                    : ''
+                }
+                <button class="vn-mini-btn" id="btn-vn-log" type="button" title="Dialogue History Log">Log</button>
+              </div>
               <div class="vn-chapter-tag">${escapeHtml(view.scriptTitle)}</div>
               <p class="vn-text"><span id="vn-visible-text">${escapeHtml(view.visibleText)}</span>${view.isTyping ? '<span class="vn-cursor"></span>' : ''}</p>
               ${view.canAdvance ? `<div class="vn-advance-cue"><span>Tap</span><span>▼</span></div>` : ''}
             </div>
           </div>
+          ${logOverlayHtml}
         </div>
       `;
     }
 
+    const logScroll = this.vnEl.querySelector<HTMLDivElement>('#vn-log-scroll');
+    if (logScroll) {
+      logScroll.scrollTop = logScroll.scrollHeight;
+    }
+
+    this.vnEl.querySelector('#btn-vn-log')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.actions.onSoundClick();
+      this.dialogueLogOpen = !this.dialogueLogOpen;
+      this.renderDialogue(view, state);
+    });
+    this.vnEl.querySelector('#btn-vn-log-close')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.actions.onSoundClick();
+      this.dialogueLogOpen = false;
+      this.renderDialogue(view, state);
+    });
+    this.vnEl.querySelector('#vn-log-overlay')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (e.target === e.currentTarget) {
+        this.dialogueLogOpen = false;
+        this.renderDialogue(view, state);
+      }
+    });
+    this.vnEl.querySelector('#btn-vn-gift')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.actions.onSoundClick();
+      this.actions.giftVillager(view.speaker);
+    });
+
     this.vnEl.querySelector('#vn-box')?.addEventListener('click', (e) => {
       e.stopPropagation();
+      if (this.dialogueLogOpen) return;
       this.actions.advanceDialogue();
     });
     this.vnEl.querySelector('#vn-backdrop')?.addEventListener('click', (e) => {
-      if ((e.target as HTMLElement).closest('.vn-choice-btn')) return;
+      if (this.dialogueLogOpen) return;
+      if ((e.target as HTMLElement).closest('.vn-choice-btn, .vn-mini-btn, .vn-log-panel')) return;
       this.actions.advanceDialogue();
     });
     this.vnEl.querySelectorAll<HTMLButtonElement>('[data-choice]').forEach((btn) => {
@@ -1746,6 +1844,9 @@ export class UiManager {
       state.discoveredCrops.length,
       state.contracts.filter((c) => c.completed).length,
       state.letters.filter((l) => !l.read || (l.reward && !l.rewardClaimed)).length,
+      state.unlockedJournalPages?.length ?? 1,
+      `${state.personality?.shy ?? 0},${state.personality?.bold ?? 0},${state.personality?.teasing ?? 0}`,
+      VILLAGER_ORDER.map((vid) => `${state.villagers[vid].xp}:${state.villagers[vid].giftedToday ? 1 : 0}`).join(','),
       Object.values(state.harvested).join(','),
       Object.values(state.goldHarvested).join(','),
       Object.values(state.pantry).join(','),
@@ -2422,17 +2523,37 @@ export class UiManager {
           ${itemsHtml}
         `;
       } else if (tab === 'neighbors') {
-        bodyHtml = `<div class="sheet-grid">${VILLAGER_ORDER.map((vid) => {
+        const dominant = getDominantTrait(state);
+        const pers = state.personality ?? { shy: 0, bold: 0, teasing: 0 };
+        const traitBanner = `
+          <div class="card ss-trait-card">
+            <div class="card-info">
+              <div class="card-title">
+                Rowan’s Vibe
+                ${dominant ? `<span class="mini-tag ss-trait-badge trait-${dominant}">${traitLabel(dominant)}</span>` : `<span class="mini-tag">Growing</span>`}
+              </div>
+              <div class="card-sub">
+                Shy ${pers.shy} · Bold ${pers.bold} · Teasing ${pers.teasing} — Mei’s follow-up lines reflect your dominant trait!
+              </div>
+            </div>
+          </div>
+        `;
+        bodyHtml = `${traitBanner}<div class="sheet-grid">${VILLAGER_ORDER.map((vid) => {
           const p = VILLAGERS[vid];
           const vs = state.villagers[vid];
-          const canGift = !vs.giftedToday && Object.values(state.harvested).some((q) => q > 0);
+          const xpPct = vs.hearts >= 10 ? 100 : vs.xp % 100;
+          const canGift = !vs.giftedToday && getAllGiftableItems(state, vid).length > 0;
           return `
-            <div class="card">
+            <div class="card ${vid === 'mei' ? 'ss-mei-card' : ''}">
               <div class="card-left">
-                <div class="villager-avatar">${renderPortraitSvg(vid, 'happy')}</div>
+                <div class="villager-avatar">${renderPortraitSvg(vid, vid === 'mei' && vs.hearts >= 3 ? 'blush' : 'happy')}</div>
                 <div class="card-info">
-                  <div class="card-title">${p.name} <span class="mini-tag">${p.title}</span></div>
+                  <div class="card-title">${p.name} <span class="mini-tag">${p.title}</span>${vs.giftedToday ? ' <span class="mini-tag">Gifted ✓</span>' : ''}</div>
                   <div class="heart-bar">${'♥'.repeat(vs.hearts)}<span style="opacity:0.25">${'♥'.repeat(10 - vs.hearts)}</span></div>
+                  <div class="ss-xp-bar-wrap" aria-label="Bond progress ${xpPct}%">
+                    <div class="ss-xp-bar"><div class="ss-xp-fill" style="width:${xpPct}%;background:${vid === 'mei' ? '#e36387' : p.borderColor}"></div></div>
+                    <span class="ss-xp-text">${vs.hearts >= 10 ? 'MAX' : `${xpPct}/100`}</span>
+                  </div>
                   <div class="card-sub">${p.perkSummary(vs.hearts)}</div>
                 </div>
               </div>
@@ -2450,15 +2571,20 @@ export class UiManager {
           .map((l) => {
             const p = VILLAGERS[l.from];
             return `
-              <div class="card card-col">
-                <div class="card-title" style="color:${p.color}">
-                  ${escapeHtml(l.subject)}
-                  <span class="mini-tag">From ${p.name} · ${l.dayStamp}</span>
+              <div class="card card-col ss-letter-card ${l.handwritten ? 'handwritten' : ''}">
+                <div class="ss-letter-header">
+                  <span class="ss-wax-seal" style="background:${p.color}" aria-hidden="true">♥</span>
+                  <div class="card-title" style="color:${p.color}">
+                    ${escapeHtml(l.subject)}
+                    <span class="mini-tag">From ${p.name} · ${l.dayStamp}</span>
+                    ${l.isStoryLetter ? '<span class="mini-tag hybrid">Keepsake</span>' : ''}
+                  </div>
                 </div>
-                <div class="card-sub" style="font-size:0.82rem;color:var(--ink)">${escapeHtml(l.body)}</div>
+                <div class="ss-letter-body">${escapeHtml(l.body)}</div>
+                ${l.signOff ? `<div class="ss-letter-signoff">— ${escapeHtml(l.signOff)}</div>` : ''}
                 ${
                   l.reward && !l.rewardClaimed
-                    ? `<div style="display:flex;justify-content:flex-end">
+                    ? `<div style="display:flex;justify-content:flex-end;margin-top:4px">
                         <button class="btn btn-gold" data-claim-letter="${l.id}">Claim Gift</button>
                       </div>`
                     : ''
@@ -2467,6 +2593,34 @@ export class UiManager {
             `;
           })
           .join('');
+      } else if (tab === 'granny') {
+        const unlockedPages = state.unlockedJournalPages ?? ['page_1'];
+        bodyHtml = `
+          <div class="card">
+            <div class="card-info">
+              <div class="card-title">Grandmother’s Field Journal (${unlockedPages.length}/${GRANDMOTHER_JOURNAL_PAGES.length} Pages Found)</div>
+              <div class="card-sub">Weathered parchment pages tucked around Cloverhollow’s past. Harvest crops, grow hybrids, and bond with Mei to discover them all.</div>
+            </div>
+          </div>
+          <div class="sheet-grid">
+            ${GRANDMOTHER_JOURNAL_PAGES.map((page) => {
+              const found = unlockedPages.includes(page.id);
+              return `
+                <div class="card card-col ss-journal-page ${found ? 'unlocked' : 'locked'}">
+                  <div class="card-title">
+                    Page ${page.pageNumber} · ${found ? escapeHtml(page.title) : 'Locked Entry'}
+                    <span class="mini-tag">${found ? escapeHtml(page.seasonNote) : 'Discoverable'}</span>
+                  </div>
+                  ${
+                    found
+                      ? `<div class="ss-journal-body">${escapeHtml(page.body)}</div>`
+                      : `<div class="card-sub" style="font-style:italic">Hint: ${escapeHtml(page.hint)}</div>`
+                  }
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `;
       } else if (tab === 'almanac') {
         const discovered = state.discoveredCrops.length;
         bodyHtml = `

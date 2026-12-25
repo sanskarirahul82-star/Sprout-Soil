@@ -4,6 +4,15 @@ export type WeatherType = 'clear' | 'breezy' | 'drizzle' | 'rain' | 'mist';
 export type VillagerId = 'mei' | 'barnaby' | 'sora' | 'kiki';
 export type VoiceCharacterId = VillagerId | 'rowan';
 export type Expression = 'happy' | 'blush' | 'shy' | 'surprised' | 'warm' | 'thoughtful' | 'proud';
+export type PersonalityTrait = 'shy' | 'bold' | 'teasing';
+export type PersonalityTraits = Record<PersonalityTrait, number>;
+
+export interface DialogueLogEntry {
+  speaker: VillagerId;
+  expression: Expression;
+  text: string;
+  scriptTitle?: string;
+}
 export type ToolId =
   | 'smart'
   | 'water'
@@ -179,6 +188,9 @@ export interface LetterEntry {
     hearts?: number;
   };
   rewardClaimed: boolean;
+  handwritten?: boolean;
+  signOff?: string;
+  isStoryLetter?: boolean;
 }
 
 export interface GameSettings {
@@ -268,6 +280,8 @@ export interface GameState {
   market: Record<string, MarketEntry>;
   contracts: Contract[];
   storyFlags: Record<string, boolean>;
+  personality: PersonalityTraits;
+  unlockedJournalPages: string[];
   letters: LetterEntry[];
   cosmetics: CosmeticUpgrades;
   stats: GameStats;

@@ -1,4 +1,4 @@
-import { seasonLabel } from '../systems/state';
+import { getDominantTrait, seasonLabel } from '../systems/state';
 import type { Expression, GameState, LetterEntry, VillagerId } from '../systems/types';
 import type { DialogueScript } from './storyEngine';
 
@@ -101,6 +101,13 @@ export function generateDailyLetter(state: GameState): LetterEntry {
             hearts: 20,
           };
 
+  const signOffs: Record<VillagerId, string> = {
+    mei: 'Warmly, Mei',
+    barnaby: 'Cheers, Barnaby',
+    sora: 'Best, Sora',
+    kiki: 'See you soon, Kiki',
+  };
+
   return {
     id: `letter_${state.totalDays}_${Date.now()}`,
     from,
@@ -110,6 +117,8 @@ export function generateDailyLetter(state: GameState): LetterEntry {
     read: false,
     reward,
     rewardClaimed: false,
+    handwritten: true,
+    signOff: signOffs[from],
   };
 }
 
@@ -128,6 +137,16 @@ function generateMeiRomanceChat(state: GameState): DialogueScript {
     Boolean(state.storyFlags.mei_confession_done) ||
     Boolean(state.storyFlags.mei_partner) ||
     state.villagers.mei.chapter >= 5;
+
+  const dominantTrait = getDominantTrait(state);
+  const traitFollowUp =
+    dominantTrait === 'bold'
+      ? ' You always have a way of making my heart race right past my composure!'
+      : dominantTrait === 'teasing'
+        ? ' Honestly, you love watching me turn pink, don’t you?'
+        : dominantTrait === 'shy'
+          ? ' Somehow even our quietest moments feel like the warmest ones.'
+          : '';
 
   if (!isPostConfession) {
     const ch = state.villagers.mei.chapter;
@@ -166,26 +185,39 @@ function generateMeiRomanceChat(state: GameState): DialogueScript {
           text: pick.text,
           choices: [
             {
-              label: 'Walk with Mei for a quiet minute',
+              label: 'Walk quietly beside Mei for a minute',
               next: 'e2a',
-              effects: { hearts: { mei: 35 } },
+              trait: 'shy',
+              effects: { hearts: { mei: 35 }, trait: 'shy' },
             },
             {
-              label: 'Ask for a gentle gardening tip',
+              label: 'Smile and say she’s the best part of the morning',
               next: 'e2b',
-              effects: { hearts: { mei: 25 } },
+              trait: 'bold',
+              effects: { hearts: { mei: 40 }, trait: 'bold' },
+            },
+            {
+              label: 'Tease her gently about packing two lunches',
+              next: 'e2c',
+              trait: 'teasing',
+              effects: { hearts: { mei: 35 }, trait: 'teasing' },
             },
           ],
         },
         e2a: {
           speaker: 'mei',
-          expression: 'blush',
-          text: 'Every quiet minute with you makes the whole valley hum softer. See you again soon, Rowan!',
+          expression: 'shy',
+          text: `Every quiet minute with you makes the whole valley hum softer.${traitFollowUp} See you again soon, Rowan!`,
         },
         e2b: {
           speaker: 'mei',
-          expression: 'happy',
-          text: 'Watered beds love friendly neighbors! Meadow Berry beside Cobalt Berry can spark glowing Moonberries when bees visit.',
+          expression: 'blush',
+          text: `R-Rowan! Saying that out loud before noon is unfair — my notebook almost slipped!${traitFollowUp}`,
+        },
+        e2c: {
+          speaker: 'mei',
+          expression: 'surprised',
+          text: `H-hey! I just have a very optimistic appetite, okay?! ...Even if I secretly hoped you’d visit.${traitFollowUp}`,
         },
       },
     };
@@ -196,8 +228,8 @@ function generateMeiRomanceChat(state: GameState): DialogueScript {
     title: string;
     expr: Expression;
     opening: string;
-    choiceA: { label: string; replyExpr: Expression; reply: string; bonus?: { coins?: number; compost?: number } };
-    choiceB: { label: string; replyExpr: Expression; reply: string; bonus?: { coins?: number; compost?: number } };
+    choiceA: { label: string; trait: 'shy' | 'bold' | 'teasing'; replyExpr: Expression; reply: string; bonus?: { coins?: number; compost?: number } };
+    choiceB: { label: string; trait: 'shy' | 'bold' | 'teasing'; replyExpr: Expression; reply: string; bonus?: { coins?: number; compost?: number } };
   }> = [
     {
       title: 'Ch 6+ · Morning Garden Visit',
@@ -205,13 +237,15 @@ function generateMeiRomanceChat(state: GameState): DialogueScript {
       opening: `${weatherNote} I snuck down to your beds early with two warm mugs of honey-ginger tea and tucked a tiny clover leaf under your watering can.`,
       choiceA: {
         label: 'Share a quiet sip beside the flowers',
+        trait: 'shy',
         replyExpr: 'blush',
-        reply: 'Look how golden the light sits on your collar... I never get tired of waking up to this view with you, Rowan.',
+        reply: `Look how golden the light sits on your collar... I never get tired of waking up to this view with you, Rowan.${traitFollowUp}`,
       },
       choiceB: {
         label: 'Kiss Mei gently on the forehead',
+        trait: 'bold',
         replyExpr: 'shy',
-        reply: 'Eep! My glasses fogged up before breakfast! Here — I brought fresh leaf-mold compost for our morning row.',
+        reply: `Eep! My glasses fogged up before breakfast! Here — I brought fresh leaf-mold compost for our morning row.${traitFollowUp}`,
         bonus: { compost: 1 },
       },
     },
@@ -221,14 +255,16 @@ function generateMeiRomanceChat(state: GameState): DialogueScript {
       opening: `Sora waved at us from Oakhaven Market Square and insisted our corner tea table is permanently reserved! Want to wander east together for chamomile and scones?`,
       choiceA: {
         label: 'Take Mei’s hand and stroll east',
+        trait: 'bold',
         replyExpr: 'warm',
-        reply: 'Walking down the stone path together still gives me butterflies — just softer, happier ones now.',
+        reply: `Walking down the stone path together still gives me butterflies — just softer, happier ones now.${traitFollowUp}`,
         bonus: { coins: 20 },
       },
       choiceB: {
-        label: 'Promise to bring home fresh berries for two',
+        label: 'Tease her about keeping the scone corner hostage',
+        trait: 'teasing',
         replyExpr: 'blush',
-        reply: 'Heehee, you always spoil me! Save the sweetest one to split at sunset.',
+        reply: `Heehee, you always tease me! Save the sweetest berry to split at sunset.${traitFollowUp}`,
       },
     },
     {
@@ -237,13 +273,15 @@ function generateMeiRomanceChat(state: GameState): DialogueScript {
       opening: `The pond water looks like polished ink tonight, and ${state.stats.hybridsDiscovered} rare hybrid${state.stats.hybridsDiscovered === 1 ? '' : 's'} keep the Heart-Tree humming softly. Ready for our mossy blanket?`,
       choiceA: {
         label: 'Lean back and count constellations together',
+        trait: 'shy',
         replyExpr: 'warm',
-        reply: 'See the Gardener’s Cup? I still think it tipped all its starlight straight onto us the night we met.',
+        reply: `See the Gardener’s Cup? I still think it tipped all its starlight straight onto us the night we met.${traitFollowUp}`,
       },
       choiceB: {
         label: 'Hold Mei close beneath the cloak',
+        trait: 'bold',
         replyExpr: 'blush',
-        reply: 'Warmest place in all of Cloverhollow Valley... right here beside you.',
+        reply: `Warmest place in all of Cloverhollow Valley... right here beside you.${traitFollowUp}`,
       },
     },
     {
@@ -252,13 +290,15 @@ function generateMeiRomanceChat(state: GameState): DialogueScript {
       opening: `Look, Rowan! I opened my field journal to the blank page I used to leave empty — now it’s bursting with ${state.discoveredCrops.length} sketches, pressed petals, and notes from our life together!`,
       choiceA: {
         label: 'Ask Mei to save a page for next season',
+        trait: 'shy',
         replyExpr: 'happy',
-        reply: 'I saved a hundred pages! One for every Spring blossom, Summer lantern, Autumn scarf, and Winter cocoa night ahead.',
+        reply: `I saved a hundred pages! One for every Spring blossom, Summer lantern, Autumn scarf, and Winter cocoa night ahead.${traitFollowUp}`,
       },
       choiceB: {
-        label: 'Whisper that she is the best part of every harvest',
+        label: 'Tease that half the sketches are probably of her blushing',
+        trait: 'teasing',
         replyExpr: 'blush',
-        reply: 'Oh, Rowan... you still turn my ears Strawberry-red after all this time.',
+        reply: `Oh, Rowan... you still turn my ears Strawberry-red after all this time.${traitFollowUp}`,
         bonus: { compost: 1 },
       },
     },
@@ -279,12 +319,14 @@ function generateMeiRomanceChat(state: GameState): DialogueScript {
           {
             label: picked.choiceA.label,
             next: 'd2a',
-            effects: { hearts: { mei: 40 }, ...(picked.choiceA.bonus ?? {}) },
+            trait: picked.choiceA.trait,
+            effects: { hearts: { mei: 40 }, trait: picked.choiceA.trait, ...(picked.choiceA.bonus ?? {}) },
           },
           {
             label: picked.choiceB.label,
             next: 'd2b',
-            effects: { hearts: { mei: 45 }, ...(picked.choiceB.bonus ?? {}) },
+            trait: picked.choiceB.trait,
+            effects: { hearts: { mei: 45 }, trait: picked.choiceB.trait, ...(picked.choiceB.bonus ?? {}) },
           },
         ],
       },
