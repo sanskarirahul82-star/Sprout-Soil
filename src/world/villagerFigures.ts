@@ -282,7 +282,7 @@ export class VillagerFigures {
         });
     });
 
-    // ---------- 6 Wandering Background Townsfolk ----------
+    // ---------- 8 Wandering Background Townsfolk ----------
     TOWNSFOLK_ROUTES.forEach((route, idx) => {
       const start = route.waypoints[0];
       const next = route.waypoints[1] ?? start;

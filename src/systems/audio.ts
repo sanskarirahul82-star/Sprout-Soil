@@ -10,106 +10,155 @@ const SCALES: Record<TimePhase, number[]> = {
 
 interface VoiceProfile {
   baseFreq: number;
-  range: number;
-  wave: OscillatorType;
-  harmonicRatio?: number;
-  harmonicWave?: OscillatorType;
-  harmonicGain?: number;
-  filterFreq: number;
-  filterQ: number;
+  triangleGain: number;
+  sineGain: number;
+  harmonicRatio: number;
+  harmonicGain: number;
+  lowpassFreq: number;
+  lowpassQ: number;
+  formantMix: number;
   duration: number;
   volume: number;
-  pitchBend: number; // multiplier applied toward end of syllable
-  melodicSteps?: number[]; // gentle musical contour multipliers
+  cadenceMs: number;
+  pitchSpan: number; // scales letter-to-pitch expression
+  glideBias: number; // subtle upward/downward inflection per character
+}
+
+interface LetterPhoneme {
+  pitchMul: number; // distinct vocal pitch multiplier for a-z
+  glide: number; // short pitch glide multiplier toward end of syllable
+  f1: number; // lower vocal tract formant (Hz)
+  f2: number; // upper vocal tract formant (Hz)
+  durMul: number;
 }
 
 /**
- * Distinct, warm Animal Crossing-style gibberish voice profiles for each character.
- * Every voice passes through a gentle lowpass filter so blips sound rounded and cozy
- * on both desktop and Android WebView speakers.
+ * Hand-tuned Animal Crossing-style Animalese phoneme map for every letter a-z.
+ * Each letter carries a distinct soft vocal pitch ratio, subtle glide, and vowel-like
+ * F1/F2 formant targets so dialogue reads like charming, rapid gibberish speech.
+ */
+const ANIMALESE_LETTERS: Record<string, LetterPhoneme> = {
+  a: { pitchMul: 1.00, glide: 1.04, f1: 720, f2: 1240, durMul: 1.12 },
+  b: { pitchMul: 0.92, glide: 1.07, f1: 420, f2: 960, durMul: 0.90 },
+  c: { pitchMul: 1.06, glide: 0.97, f1: 540, f2: 1620, durMul: 0.88 },
+  d: { pitchMul: 0.96, glide: 1.05, f1: 480, f2: 1450, durMul: 0.90 },
+  e: { pitchMul: 1.09, glide: 1.02, f1: 520, f2: 1840, durMul: 1.08 },
+  f: { pitchMul: 1.04, glide: 0.96, f1: 460, f2: 1320, durMul: 0.86 },
+  g: { pitchMul: 0.89, glide: 1.06, f1: 380, f2: 1120, durMul: 0.94 },
+  h: { pitchMul: 1.02, glide: 0.98, f1: 560, f2: 1380, durMul: 0.84 },
+  i: { pitchMul: 1.15, glide: 1.03, f1: 360, f2: 2050, durMul: 1.04 },
+  j: { pitchMul: 1.10, glide: 0.94, f1: 430, f2: 1700, durMul: 0.92 },
+  k: { pitchMul: 1.07, glide: 1.05, f1: 500, f2: 1580, durMul: 0.86 },
+  l: { pitchMul: 0.98, glide: 1.04, f1: 440, f2: 1180, durMul: 0.96 },
+  m: { pitchMul: 0.94, glide: 1.02, f1: 350, f2: 1020, durMul: 1.00 },
+  n: { pitchMul: 0.97, glide: 1.03, f1: 390, f2: 1280, durMul: 0.96 },
+  o: { pitchMul: 0.95, glide: 0.96, f1: 500, f2: 920, durMul: 1.12 },
+  p: { pitchMul: 1.03, glide: 1.08, f1: 460, f2: 1100, durMul: 0.86 },
+  q: { pitchMul: 0.99, glide: 1.09, f1: 420, f2: 1060, durMul: 0.94 },
+  r: { pitchMul: 0.93, glide: 1.05, f1: 450, f2: 1300, durMul: 0.92 },
+  s: { pitchMul: 1.12, glide: 0.97, f1: 480, f2: 1760, durMul: 0.84 },
+  t: { pitchMul: 1.05, glide: 1.04, f1: 510, f2: 1640, durMul: 0.86 },
+  u: { pitchMul: 0.90, glide: 0.98, f1: 340, f2: 860, durMul: 1.10 },
+  v: { pitchMul: 0.95, glide: 1.06, f1: 410, f2: 1160, durMul: 0.92 },
+  w: { pitchMul: 0.91, glide: 1.08, f1: 360, f2: 900, durMul: 0.98 },
+  x: { pitchMul: 1.08, glide: 0.95, f1: 520, f2: 1720, durMul: 0.88 },
+  y: { pitchMul: 1.13, glide: 1.05, f1: 400, f2: 1920, durMul: 1.02 },
+  z: { pitchMul: 1.01, glide: 0.96, f1: 470, f2: 1560, durMul: 0.90 },
+};
+
+/**
+ * Distinct, warm Animal Crossing-style Animalese voice profiles.
+ * Every voice uses a soft triangle/sine blend shaped through parallel vowel formant filters
+ * and a gentle low-pass filter (~1800Hz center) so voices feel cute, rounded, and alive.
  */
 const VOICE_PROFILES: Record<VoiceCharacterId, VoiceProfile> = {
-  // Warm, gentle, melodic flute-like tone for Mei
+  // Mei: warm, gentle alto
   mei: {
-    baseFreq: 523.25, // C5
-    range: 70,
-    wave: 'sine',
+    baseFreq: 370.0, // F#4
+    triangleGain: 0.62,
+    sineGain: 0.52,
     harmonicRatio: 2.0,
-    harmonicWave: 'triangle',
-    harmonicGain: 0.22,
-    filterFreq: 1950,
-    filterQ: 0.85,
-    duration: 0.074,
-    volume: 0.058,
-    pitchBend: 1.045,
-    melodicSteps: [1.0, 1.122, 1.26, 1.122, 1.335, 1.26, 1.498, 1.26],
-  },
-  // Steady, earthy, gentle baritone-tenor for Rowan
-  rowan: {
-    baseFreq: 246.94, // B3
-    range: 48,
-    wave: 'triangle',
-    harmonicRatio: 1.5,
-    harmonicWave: 'sine',
-    harmonicGain: 0.16,
-    filterFreq: 980,
-    filterQ: 0.9,
+    harmonicGain: 0.14,
+    lowpassFreq: 1780,
+    lowpassQ: 0.72,
+    formantMix: 0.42,
     duration: 0.068,
-    volume: 0.06,
-    pitchBend: 1.02,
-    melodicSteps: [1.0, 1.06, 1.122, 0.944, 1.0],
+    volume: 0.095,
+    cadenceMs: 50,
+    pitchSpan: 0.95,
+    glideBias: 1.03,
   },
-  // Clever, breezy, lilting merchant tone for Sora
+  // Rowan: friendly mid-tone
+  rowan: {
+    baseFreq: 277.18, // C#4
+    triangleGain: 0.68,
+    sineGain: 0.46,
+    harmonicRatio: 1.5,
+    harmonicGain: 0.12,
+    lowpassFreq: 1620,
+    lowpassQ: 0.7,
+    formantMix: 0.38,
+    duration: 0.064,
+    volume: 0.095,
+    cadenceMs: 48,
+    pitchSpan: 0.9,
+    glideBias: 1.01,
+  },
+  // Sora: bright, peppy
   sora: {
     baseFreq: 440.0, // A4
-    range: 86,
-    wave: 'triangle',
+    triangleGain: 0.6,
+    sineGain: 0.5,
     harmonicRatio: 2.0,
-    harmonicWave: 'sine',
-    harmonicGain: 0.14,
-    filterFreq: 1750,
-    filterQ: 1.0,
-    duration: 0.058,
-    volume: 0.052,
-    pitchBend: 0.96,
-    melodicSteps: [1.0, 1.189, 1.06, 1.26, 0.944],
+    harmonicGain: 0.16,
+    lowpassFreq: 1920,
+    lowpassQ: 0.78,
+    formantMix: 0.46,
+    duration: 0.056,
+    volume: 0.088,
+    cadenceMs: 40,
+    pitchSpan: 1.12,
+    glideBias: 1.05,
   },
-  // Deep, jolly, warm carpenter hum for Barnaby
+  // Barnaby: deep, warm, grumbly (triangle/sine only — never harsh sawtooth!)
   barnaby: {
     baseFreq: 164.81, // E3
-    range: 38,
-    wave: 'sawtooth',
+    triangleGain: 0.76,
+    sineGain: 0.56,
     harmonicRatio: 2.0,
-    harmonicWave: 'sine',
-    harmonicGain: 0.28,
-    filterFreq: 540,
-    filterQ: 0.75,
-    duration: 0.082,
-    volume: 0.048,
-    pitchBend: 1.03,
-    melodicSteps: [0.944, 1.0, 1.06, 1.0, 0.891],
-  },
-  // Bouncy, bright, playful forest-sprite chirp for Kiki
-  kiki: {
-    baseFreq: 659.25, // E5
-    range: 110,
-    wave: 'sine',
-    harmonicRatio: 1.5,
-    harmonicWave: 'sine',
     harmonicGain: 0.18,
-    filterFreq: 2650,
-    filterQ: 1.05,
-    duration: 0.05,
-    volume: 0.048,
-    pitchBend: 1.09,
-    melodicSteps: [1.0, 1.189, 1.335, 1.122, 1.498, 1.26],
+    lowpassFreq: 1080,
+    lowpassQ: 0.68,
+    formantMix: 0.34,
+    duration: 0.078,
+    volume: 0.105,
+    cadenceMs: 56,
+    pitchSpan: 0.85,
+    glideBias: 0.985,
+  },
+  // Kiki: playful, high
+  kiki: {
+    baseFreq: 554.37, // C#5
+    triangleGain: 0.54,
+    sineGain: 0.58,
+    harmonicRatio: 1.5,
+    harmonicGain: 0.14,
+    lowpassFreq: 2040,
+    lowpassQ: 0.8,
+    formantMix: 0.45,
+    duration: 0.052,
+    volume: 0.082,
+    cadenceMs: 38,
+    pitchSpan: 1.22,
+    glideBias: 1.07,
   },
 };
 
-const MIN_BLIP_INTERVAL_MS = 42;
+const MIN_BLIP_INTERVAL_MS = 38;
 const UNLOCK_EVENTS: Array<keyof WindowEventMap> = [
   'pointerdown',
   'touchstart',
+  'touchend',
   'mousedown',
   'click',
   'keydown',
@@ -129,29 +178,27 @@ interface EmotionVoiceMod {
   durMul: number;
   volMul: number;
   filterMul: number;
-  minIntervalMs: number;
+  glideMul: number;
+  cadenceMul: number;
 }
 
 function getEmotionMod(emotion?: string): EmotionVoiceMod {
   switch ((emotion ?? '').toLowerCase()) {
     case 'blush':
     case 'shy':
-      // Softer, slower, gently flustered tone
-      return { pitchMul: 0.96, durMul: 1.24, volMul: 0.72, filterMul: 0.86, minIntervalMs: 62 };
+      return { pitchMul: 0.97, durMul: 1.18, volMul: 0.78, filterMul: 0.88, glideMul: 0.97, cadenceMul: 1.22 };
     case 'excited':
     case 'surprised':
     case 'proud':
-      // Brighter, faster, higher energy
-      return { pitchMul: 1.12, durMul: 0.82, volMul: 1.06, filterMul: 1.22, minIntervalMs: 36 };
+      return { pitchMul: 1.11, durMul: 0.86, volMul: 1.08, filterMul: 1.18, glideMul: 1.07, cadenceMul: 0.82 };
     case 'worried':
     case 'thoughtful':
-      // Lower, mellower, slightly slower
-      return { pitchMul: 0.86, durMul: 1.14, volMul: 0.84, filterMul: 0.8, minIntervalMs: 54 };
+      return { pitchMul: 0.88, durMul: 1.14, volMul: 0.86, filterMul: 0.82, glideMul: 0.94, cadenceMul: 1.18 };
     case 'happy':
-      return { pitchMul: 1.04, durMul: 0.95, volMul: 1.0, filterMul: 1.08, minIntervalMs: 42 };
+      return { pitchMul: 1.05, durMul: 0.96, volMul: 1.02, filterMul: 1.06, glideMul: 1.04, cadenceMul: 0.94 };
     case 'warm':
     default:
-      return { pitchMul: 1.0, durMul: 1.0, volMul: 0.96, filterMul: 1.0, minIntervalMs: MIN_BLIP_INTERVAL_MS };
+      return { pitchMul: 1.0, durMul: 1.0, volMul: 0.98, filterMul: 1.0, glideMul: 1.0, cadenceMul: 1.0 };
   }
 }
 
@@ -168,28 +215,16 @@ function normalizeCharacterId(raw?: string): VoiceCharacterId {
   return 'mei';
 }
 
-function vowelMultiplier(ch?: string): number {
-  if (!ch) return 1.0;
+function getLetterPhoneme(ch?: string): LetterPhoneme {
+  if (!ch) return ANIMALESE_LETTERS.a;
   const lower = ch.toLowerCase();
-  switch (lower) {
-    case 'a':
-      return 1.02;
-    case 'e':
-      return 1.09;
-    case 'i':
-      return 1.16;
-    case 'o':
-      return 0.96;
-    case 'u':
-      return 0.9;
-    case '?':
-      return 1.2;
-    default: {
-      // Gentle deterministic tilt from character code so gibberish sounds like syllables
-      const code = lower.charCodeAt(0);
-      return 0.94 + ((code * 17) % 13) * 0.012;
-    }
-  }
+  if (lower in ANIMALESE_LETTERS) return ANIMALESE_LETTERS[lower];
+  if (lower === '?') return { pitchMul: 1.14, glide: 1.22, f1: 540, f2: 1860, durMul: 1.16 };
+  if (lower === '!') return { pitchMul: 1.16, glide: 1.1, f1: 680, f2: 1740, durMul: 1.04 };
+  const code = lower.charCodeAt(0);
+  const idx = code % 26;
+  const key = String.fromCharCode(97 + idx);
+  return ANIMALESE_LETTERS[key] ?? ANIMALESE_LETTERS.a;
 }
 
 function isVowelChar(ch?: string): boolean {
@@ -235,11 +270,14 @@ function attachGlobalVoiceAndUnlockListeners(): void {
     }
 
     // Android WebView often suspends AudioContext when backgrounded; re-resume on return
-    document.addEventListener('visibilitychange', () => {
+    const handleResume = (): void => {
       if (!document.hidden && activeAudioManager) {
         activeAudioManager.resumeIfNeeded();
       }
-    });
+    };
+    document.addEventListener('visibilitychange', handleResume);
+    window.addEventListener('pageshow', handleResume);
+    window.addEventListener('focus', handleResume);
   }
 }
 
@@ -557,17 +595,22 @@ export class AudioManager {
   }
 
   /**
-   * Plays a pleasant, character-distinct Animal Crossing-style gibberish blip.
-   * Safe against double-triggers when both direct callback and `sprout:voice-blip` fire.
+   * Plays a warm, cute Animal Crossing-style Animalese syllable for the given letter (a-z).
+   * Synthesized via a triangle/sine vocal blend shaped by dual vowel formant filters (F1/F2)
+   * and a gentle low-pass filter (~1800Hz) with a fast, click-free attack/decay envelope.
    */
   public playVoiceBlip(speaker?: VoiceCharacterId | string, char?: string, emotion?: string): void {
     if (!this.sfxEnabled) return;
     // Skip silent whitespace & soft punctuation marks
     if (char && /[\s.,;:—–\-'"()[\]]/.test(char)) return;
 
+    const id = normalizeCharacterId(speaker);
+    const profile = VOICE_PROFILES[id];
     const emo = getEmotionMod(emotion);
+    const minInterval = Math.max(MIN_BLIP_INTERVAL_MS, profile.cadenceMs * emo.cadenceMul);
+
     const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    if (nowMs - this.lastBlipMs < emo.minIntervalMs) return;
+    if (nowMs - this.lastBlipMs < minInterval) return;
 
     if (!this.ctx) {
       this.unlock();
@@ -578,57 +621,112 @@ export class AudioManager {
     if (!this.ctx || !this.masterGain || this.ctx.state !== 'running') return;
     this.lastBlipMs = nowMs;
 
-    const id = normalizeCharacterId(speaker);
-    const profile = VOICE_PROFILES[id];
+    const phoneme = getLetterPhoneme(char);
     const step = this.voiceStepCounter[id]++;
-    const steps = profile.melodicSteps;
-    const melodicMul = steps && steps.length > 0 ? steps[step % steps.length] : 1.0;
-    const vowelMul = vowelMultiplier(char);
-    const jitter = (Math.random() - 0.5) * profile.range;
+    // Gentle speaking contour (subtle rise-fall intonation like natural Animal Crossing chatter)
+    const contour = 1.0 + Math.sin(step * 0.85) * 0.035;
+    const microJitter = 0.985 + Math.random() * 0.03;
 
-    const freq = Math.max(90, (profile.baseFreq * melodicMul * vowelMul + jitter) * emo.pitchMul);
-    const dur = profile.duration * (isVowelChar(char) ? 1.12 : 0.92) * emo.durMul;
-    const bend = char === '?' ? Math.max(1.14, profile.pitchBend) : profile.pitchBend;
+    const letterPitch = 1.0 + (phoneme.pitchMul - 1.0) * profile.pitchSpan;
+    const startFreq = Math.max(85, profile.baseFreq * letterPitch * contour * emo.pitchMul * microJitter);
+    const glide = phoneme.glide * profile.glideBias * emo.glideMul;
+    const endFreq = Math.max(85, startFreq * glide);
+
+    const vowel = isVowelChar(char);
+    const dur = profile.duration * phoneme.durMul * (vowel ? 1.06 : 0.94) * emo.durMul;
     const t = this.ctx.currentTime;
 
-    const filter = this.ctx.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(profile.filterFreq * (isVowelChar(char) ? 1.08 : 0.95) * emo.filterMul, t);
-    filter.Q.value = profile.filterQ;
-
+    // Envelope: fast soft attack + gentle smooth decay (never harsh/clicky)
     const env = this.ctx.createGain();
+    const peakVol = profile.volume * emo.volMul;
+    const attack = 0.008;
     env.gain.setValueAtTime(0.0001, t);
-    env.gain.linearRampToValueAtTime(profile.volume * emo.volMul, t + 0.009);
+    env.gain.linearRampToValueAtTime(peakVol, t + attack);
     env.gain.exponentialRampToValueAtTime(0.0001, t + dur);
 
-    const osc = this.ctx.createOscillator();
-    osc.type = profile.wave;
-    osc.frequency.setValueAtTime(freq, t);
-    osc.frequency.exponentialRampToValueAtTime(Math.max(85, freq * bend), t + dur);
+    // Master low-pass filter (~1800Hz center, scaled per character & emotion)
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(
+      Math.min(2600, profile.lowpassFreq * (vowel ? 1.05 : 0.96) * emo.filterMul),
+      t
+    );
+    lp.Q.value = profile.lowpassQ;
 
-    osc.connect(filter);
-    filter.connect(env);
+    // Parallel formant mix bus + dry warm vocal body
+    const dryGain = this.ctx.createGain();
+    dryGain.gain.value = 1.0 - profile.formantMix;
+
+    const f1Filter = this.ctx.createBiquadFilter();
+    f1Filter.type = 'bandpass';
+    const pitchScale = Math.max(0.75, Math.min(1.28, startFreq / 340));
+    f1Filter.frequency.setValueAtTime(phoneme.f1 * (0.65 + 0.35 * pitchScale), t);
+    f1Filter.Q.value = 2.6;
+
+    const f2Filter = this.ctx.createBiquadFilter();
+    f2Filter.type = 'bandpass';
+    f2Filter.frequency.setValueAtTime(Math.min(2400, phoneme.f2 * (0.72 + 0.28 * pitchScale)), t);
+    f2Filter.Q.value = 3.1;
+
+    const f1Gain = this.ctx.createGain();
+    f1Gain.gain.value = profile.formantMix * 0.95;
+    const f2Gain = this.ctx.createGain();
+    f2Gain.gain.value = profile.formantMix * 0.52;
+
+    // Source blend: soft triangle + warm sine + gentle harmonic tint
+    const srcMix = this.ctx.createGain();
+    srcMix.gain.value = 1.0;
+
+    const tri = this.ctx.createOscillator();
+    tri.type = 'triangle';
+    tri.frequency.setValueAtTime(startFreq, t);
+    tri.frequency.exponentialRampToValueAtTime(endFreq, t + dur * 0.85);
+    const triG = this.ctx.createGain();
+    triG.gain.value = profile.triangleGain;
+
+    const sin = this.ctx.createOscillator();
+    sin.type = 'sine';
+    sin.frequency.setValueAtTime(startFreq, t);
+    sin.frequency.exponentialRampToValueAtTime(endFreq, t + dur * 0.85);
+    const sinG = this.ctx.createGain();
+    sinG.gain.value = profile.sineGain;
+
+    const over = this.ctx.createOscillator();
+    over.type = 'sine';
+    over.frequency.setValueAtTime(startFreq * profile.harmonicRatio, t);
+    over.frequency.exponentialRampToValueAtTime(endFreq * profile.harmonicRatio, t + dur * 0.85);
+    const overG = this.ctx.createGain();
+    overG.gain.value = profile.harmonicGain;
+
+    tri.connect(triG);
+    triG.connect(srcMix);
+    sin.connect(sinG);
+    sinG.connect(srcMix);
+    over.connect(overG);
+    overG.connect(srcMix);
+
+    // Route vocal blend through dry + parallel F1/F2 formants -> lowpass -> envelope -> master
+    srcMix.connect(dryGain);
+    dryGain.connect(lp);
+
+    srcMix.connect(f1Filter);
+    f1Filter.connect(f1Gain);
+    f1Gain.connect(lp);
+
+    srcMix.connect(f2Filter);
+    f2Filter.connect(f2Gain);
+    f2Gain.connect(lp);
+
+    lp.connect(env);
     env.connect(this.masterGain);
 
-    osc.start(t);
-    osc.stop(t + dur + 0.02);
-
-    // Subtle harmonic overtone for warm, lyrical voice color (especially Mei)
-    if (profile.harmonicRatio && profile.harmonicGain) {
-      const over = this.ctx.createOscillator();
-      over.type = profile.harmonicWave ?? 'sine';
-      over.frequency.setValueAtTime(freq * profile.harmonicRatio, t);
-      over.frequency.exponentialRampToValueAtTime(
-        Math.max(120, freq * profile.harmonicRatio * bend),
-        t + dur
-      );
-      const og = this.ctx.createGain();
-      og.gain.setValueAtTime(profile.harmonicGain, t);
-      over.connect(og);
-      og.connect(filter);
-      over.start(t);
-      over.stop(t + dur + 0.02);
-    }
+    tri.start(t);
+    sin.start(t);
+    over.start(t);
+    const stopAt = t + dur + 0.025;
+    tri.stop(stopAt);
+    sin.stop(stopAt);
+    over.stop(stopAt);
   }
 
   public playClick(): void {

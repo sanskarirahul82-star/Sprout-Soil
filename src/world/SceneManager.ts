@@ -10,6 +10,7 @@ import { PlayerCharacter } from './playerCharacter';
 import { SkyWeatherSystem, getTimePhase } from './skyWeather';
 import { TerrainAndProps } from './terrainAndProps';
 import { disposeToonCaches } from './toonMaterials';
+import { ValleyAtmosphereSystem } from './valleyAtmosphere';
 import { VillagerFigures } from './villagerFigures';
 import {
   HEART_TREE_POS,
@@ -48,6 +49,7 @@ export class SceneManager {
   public readonly terrain: TerrainAndProps;
   public readonly livingWorld: LivingWorldSystem;
   public readonly phase2World: Phase2WorldSystem;
+  public readonly valleyAtmosphere: ValleyAtmosphereSystem;
   public readonly interactionSystem: InteractionSystem;
 
   private readonly bedViews: GardenBedView[] = [];
@@ -108,6 +110,10 @@ export class SceneManager {
     // Phase 2 Homestead & Valley World: Artisan Machines, Orchard Trees, Forage, Scarecrow, Decor & Pets
     this.phase2World = new Phase2WorldSystem();
     this.scene.add(this.phase2World.group);
+
+    // Handcrafted roadside props, pennant flags, market awnings, floating dandelion seeds, butterflies & fence birds
+    this.valleyAtmosphere = new ValleyAtmosphereSystem();
+    this.scene.add(this.valleyAtmosphere.group);
 
     this.villagers = new VillagerFigures();
     this.scene.add(this.villagers.group);
@@ -325,6 +331,7 @@ export class SceneManager {
     this.terrain.update(dt, elapsed, phase, nightGlow, state.weather);
     this.livingWorld.update(dt, elapsed, nightGlow, state.weather, state.puddleWetness);
     this.phase2World.update(dt, elapsed, this.player.position);
+    this.valleyAtmosphere.update(dt, elapsed, this.player.position);
     const didFootstep = this.player.update(dt, moveSpeed, maxSpeed, nightGlow);
     this.villagers.update(elapsed, dt);
 
@@ -357,6 +364,7 @@ export class SceneManager {
     this.terrain.dispose();
     this.livingWorld.dispose();
     this.phase2World.dispose();
+    this.valleyAtmosphere.dispose();
     this.skyWeather.dispose();
     this.player.dispose?.();
     this.villagers.dispose?.();
