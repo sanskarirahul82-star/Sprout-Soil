@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import type { GameState, SeasonId, TimePhase, WeatherType } from '../systems/types';
+import { getCrop } from '../crops/cropData';
+import { ROOF_PALETTES } from '../systems/phase2Data';
+import type { GameState, RoofColorId, SeasonId, TimePhase, WeatherType } from '../systems/types';
 import {
   createFlatToonMaterial,
   createToonMaterial,
@@ -401,6 +403,9 @@ export class TerrainAndProps {
   private readonly lanternBulbBaseColor = new THREE.Color('#d8cfbe');
 
   private lastSeason: SeasonId | null = null;
+  private lastRoofColor: RoofColorId | null = null;
+  private lastCropOfTheDay = '';
+  private farmhouseRoofMat: THREE.MeshToonMaterial | null = null;
   private isBlossomLanterns = false;
   private isAuroraFireflies = false;
   private hasUnreadMail = false;
@@ -989,6 +994,7 @@ export class TerrainAndProps {
       rimStrength: 0.22,
       rimColor: '#ffd4a3',
     });
+    this.farmhouseRoofMat = roofMat;
 
     // Foundation plinth
     const base = new THREE.Mesh(new THREE.BoxGeometry(6.9, 0.52, 4.45), stoneMat);
@@ -3050,6 +3056,43 @@ export class TerrainAndProps {
     this.houseWeathervane.visible = state.cosmetics.goldenWeathervane;
     this.isBlossomLanterns = state.cosmetics.blossomLanterns;
     this.isAuroraFireflies = state.cosmetics.auroraFireflies;
+
+    // Live farmhouse roof repaint (#32)
+    if (this.farmhouseRoofMat && state.roofColor !== this.lastRoofColor) {
+      this.lastRoofColor = state.roofColor;
+      const pal = ROOF_PALETTES.find((p) => p.id === state.roofColor) ?? ROOF_PALETTES[0];
+      this.farmhouseRoofMat.color.set(pal.hex);
+    }
+
+    // Live Sora's Stall 2x Crop of the Day chalkboard (#23)
+    if (state.cropOfTheDay && state.cropOfTheDay !== this.lastCropOfTheDay) {
+      this.lastCropOfTheDay = state.cropOfTheDay;
+      const canvas = this.chalkboardTex.image as HTMLCanvasElement | null;
+      if (canvas && canvas.getContext) {
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          const W = canvas.width;
+          const H = canvas.height;
+          ctx.fillStyle = '#2d3b34';
+          ctx.fillRect(0, 0, W, H);
+          ctx.strokeStyle = '#7e5232';
+          ctx.lineWidth = 10;
+          ctx.strokeRect(5, 5, W - 10, H - 10);
+          ctx.fillStyle = '#ffd966';
+          ctx.font = 'bold 20px Georgia, serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('2x TODAY!', W * 0.5, 36);
+          const cropName = getCrop(state.cropOfTheDay)?.name ?? state.cropOfTheDay;
+          ctx.fillStyle = '#fff5d6';
+          ctx.font = 'bold 17px Georgia, serif';
+          ctx.fillText(cropName.slice(0, 15), W * 0.5, 68);
+          ctx.fillStyle = '#a8e0a4';
+          ctx.font = 'italic 14px Georgia, serif';
+          ctx.fillText("Sora's Market", W * 0.5, 96);
+          this.chalkboardTex.needsUpdate = true;
+        }
+      }
+    }
 
     const cropRatio = Math.min(1, state.discoveredCrops.length / 19);
     const hybridRatio = Math.min(1, state.stats.hybridsDiscovered / 5);

@@ -4,6 +4,23 @@ import { VILLAGERS, VILLAGER_ORDER } from '../story/characters';
 import type { ActiveDialogueView } from '../story/storyEngine';
 import { getCropSellPrice, getSeedBuyPrice } from '../systems/economy';
 import type { OtaSnapshot } from '../systems/otaUpdater';
+import {
+  ARTISAN_MACHINES,
+  COOKING_RECIPES,
+  FRUIT_TREES,
+  PANTRY_ITEMS,
+  ROOF_PALETTES,
+  TOOL_TIER_NAMES,
+  getBasketUpgradeCost,
+  getDecorCost,
+  getExpansionCost,
+  getHoeUpgradeCost,
+  getMachineInputs,
+  getMachineUnlockCost,
+  getPantryItem,
+  getPantrySellPrice,
+  getScarecrowCost,
+} from '../systems/phase2Data';
 import { COSMETIC_COSTS, getPrestigeProgress } from '../systems/prestige';
 import {
   getBarnabyDiscount,
@@ -15,9 +32,13 @@ import {
   seasonLabel,
 } from '../systems/state';
 import type {
+  ArtisanMachineId,
   DailyLedger,
+  FruitTreeSpecies,
   GameState,
   InventorySortMode,
+  PetKind,
+  RoofColorId,
   TimePhase,
   ToolId,
   VillagerId,
@@ -37,7 +58,16 @@ import { injectUiStyles } from './uiStyles';
 
 const SAVE_STORAGE_KEY = 'sprout_and_soil_save_v1';
 
-export type SheetId = 'none' | 'market' | 'build' | 'villagers' | 'season' | 'settings';
+export type SheetId =
+  | 'none'
+  | 'market'
+  | 'build'
+  | 'villagers'
+  | 'season'
+  | 'settings'
+  | 'kitchen'
+  | 'artisan'
+  | 'orchard';
 
 export interface UiActions {
   startGame: () => void;
@@ -45,13 +75,29 @@ export interface UiActions {
   selectSeed: (cropId: string) => void;
   buySeed: (cropId: string, qty: number) => void;
   sellCrop: (cropId: string, all: boolean) => void;
+  sellGoldCrop: (cropId: string, all: boolean) => void;
+  sellPantryItem: (itemId: string, all: boolean) => void;
   completeContract: (contractId: string) => void;
+  completePortContract: () => void;
   unlockNextBed: () => void;
   buySprinkler: () => void;
   buyGreenhouse: () => void;
+  buyScarecrow: () => void;
   buyBeehive: () => void;
   upgradeWateringCan: () => void;
+  upgradeHoe: () => void;
+  upgradeBasket: () => void;
   buyCompost: (qty: number) => void;
+  craftCompostFromWeeds: () => void;
+  unlockMachine: (machineId: ArtisanMachineId) => void;
+  startMachine: (machineId: ArtisanMachineId, inputId: string, source: 'harvested' | 'pantry' | 'gold') => void;
+  collectMachine: (machineId: ArtisanMachineId) => void;
+  plantFruitTree: (slotIdx: number, species: FruitTreeSpecies) => void;
+  cookRecipe: (recipeId: string) => void;
+  setRoofColor: (colorId: RoofColorId) => void;
+  buyDecor: (key: keyof GameState['decor']) => void;
+  adoptPet: (pet: PetKind) => void;
+  buyExpansion: (side: 'east' | 'west') => void;
   talkToVillager: (id: VillagerId) => void;
   giftVillager: (id: VillagerId) => void;
   claimLetter: (letterId: string) => void;
@@ -148,6 +194,8 @@ export class UiManager {
   // Explicit lock state so a bed mini-game or harvest cannot be triggered twice
   private activeMiniGame: { kind: MiniGameKind; bedId: number } | null = null;
   private isHarvesting = false;
+  private activeMachineId: ArtisanMachineId = 'jam_maker';
+  private activeOrchardIdx = 0;
 
   // Render diff signatures to prevent dropping clicks / resetting animations
   private lastOta: OtaSnapshot | null = null;
@@ -630,6 +678,7 @@ export class UiManager {
     else if (sheet === 'market') this.sheetTab = 'seeds';
     else if (sheet === 'villagers') this.sheetTab = 'neighbors';
     else if (sheet === 'season') this.sheetTab = 'season';
+    else if (sheet === 'kitchen') this.sheetTab = 'cook';
 
     if (sheet !== 'none') {
       this.releaseJoystick();
@@ -637,6 +686,16 @@ export class UiManager {
       this.activeMiniGame = null;
       this.isHarvesting = false;
     }
+  }
+
+  public openArtisanSheet(machineId: ArtisanMachineId): void {
+    this.activeMachineId = machineId;
+    this.openSheet('artisan');
+  }
+
+  public openOrchardSheet(slotIdx: number): void {
+    this.activeOrchardIdx = slotIdx;
+    this.openSheet('orchard');
   }
 
   public isMiniGameActive(): boolean {
@@ -876,6 +935,12 @@ export class UiManager {
     this.actions.onSoundClick();
 
     const crop = bed.cropId ? (getCrop(bed.cropId) ?? null) : null;
+    const toolLevel =
+      kind === 'water'
+        ? state.wateringCanLevel
+        : kind === 'harvest'
+          ? state.basketLevel
+          : state.hoeLevel;
     this.miniGames.start({
       kind,
       bedId,
@@ -887,6 +952,7 @@ export class UiManager {
           ? bed.state
           : 'tilled',
       crop,
+      toolLevel,
       sfxEnabled: state.settings.sfxEnabled,
       onCancel: () => {
         this.activeMiniGame = null;
@@ -1658,14 +1724,34 @@ export class UiManager {
       state.heirloomSeeds,
       state.beehives,
       state.wateringCanLevel,
+      state.hoeLevel,
+      state.basketLevel,
+      state.weeds,
+      state.scarecrowBuilt ? '1' : '0',
       state.greenhouseUnlocked ? '1' : '0',
+      state.expansionEast ? '1' : '0',
+      state.expansionWest ? '1' : '0',
+      state.roofColor,
+      state.pet,
+      state.cropOfTheDay,
+      `${state.decor.stonePaths ? 1 : 0}${state.decor.flowerArch ? 1 : 0}${state.decor.pennantGarland ? 1 : 0}`,
+      state.portContract ? `${state.portContract.id}:${state.portContract.completed ? 1 : 0}` : '',
+      this.activeMachineId,
+      Object.values(state.machines)
+        .map((m) => `${m.unlocked ? 1 : 0}${m.busy ? 1 : 0}${m.ready ? 1 : 0}${Math.round(m.progress * 10)}`)
+        .join(','),
+      state.orchard.map((o) => `${o.species ?? '-'}:${o.mature ? 1 : 0}:${o.fruitReady ? 1 : 0}`).join(','),
       state.beds.filter((b) => b.state !== 'locked').length,
       state.beds.filter((b) => b.hasSprinkler).length,
       state.discoveredCrops.length,
       state.contracts.filter((c) => c.completed).length,
       state.letters.filter((l) => !l.read || (l.reward && !l.rewardClaimed)).length,
       Object.values(state.harvested).join(','),
+      Object.values(state.goldHarvested).join(','),
+      Object.values(state.pantry).join(','),
       Object.values(state.seeds).join(','),
+      this.activeMachineId,
+      this.activeOrchardIdx,
     ].join('|');
 
     if (sheetSig === this.lastSheetSig) return;
@@ -1678,6 +1764,7 @@ export class UiManager {
 
     if (this.sheet === 'market') {
       title = "Sora's Market Stall";
+      const cotdCrop = getCrop(state.cropOfTheDay);
       headerMetaHtml = `<span class="sheet-coin-pill"><span class="icon">${ICONS.coin}</span><span>${state.coins.toLocaleString()}</span></span>`;
       const tab = this.sheetTab || 'seeds';
       tabsHtml = `
@@ -1686,12 +1773,25 @@ export class UiManager {
         <button class="sheet-tab ${tab === 'contracts' ? 'active' : ''}" data-tab="contracts">Contracts</button>
       `;
 
+      const cotdBanner = cotdCrop
+        ? `<div class="card" style="grid-column:1/-1;background:linear-gradient(135deg,#fff5d6,#ffe59e);border-color:#d49a2a;">
+            <div class="card-left">
+              <div class="crop-swatch" style="background:${cotdCrop.primaryColor}">2×</div>
+              <div class="card-info">
+                <div class="card-title">Crop of the Day: ${escapeHtml(cotdCrop.name)} <span class="mini-tag surge">2× PRICE!</span></div>
+                <div class="card-sub">Today's market chalk special pays ${getCropSellPrice(cotdCrop.id, state)}c each!</div>
+              </div>
+            </div>
+          </div>`
+        : '';
+
       if (tab === 'seeds') {
         const list = CROP_LIST.filter((c) => isCropPurchasable(c, state.year, state.discoveredCrops));
-        bodyHtml = `<div class="sheet-grid">${list
+        bodyHtml = `<div class="sheet-grid">${cotdBanner}${list
           .map((c) => {
             const cost = getSeedBuyPrice(c.id, state);
             const own = state.seeds[c.id] ?? 0;
+            const isCotd = state.cropOfTheDay === c.id;
             return `
               <div class="card">
                 <div class="card-left">
@@ -1699,6 +1799,7 @@ export class UiManager {
                   <div class="card-info">
                     <div class="card-title">
                       ${c.name}
+                      ${isCotd ? `<span class="mini-tag surge">2× Today</span>` : ''}
                       ${c.isHeirloom ? `<span class="mini-tag heirloom">Heirloom</span>` : c.isHybrid ? `<span class="mini-tag hybrid">Hybrid</span>` : ''}
                       ${own > 0 ? `<span class="mini-tag">Bag: ${own}</span>` : ''}
                     </div>
@@ -1715,42 +1816,105 @@ export class UiManager {
           .join('')}</div>`;
       } else if (tab === 'sell') {
         const stocked = CROP_LIST.filter((c) => (state.harvested[c.id] ?? 0) > 0);
-        if (stocked.length === 0) {
-          bodyHtml = `<div class="card"><div class="card-sub">Your harvest basket is empty right now. Grow crops back at Rowan's Homestead to sell in Oakhaven!</div></div>`;
+        const goldStocked = CROP_LIST.filter((c) => (state.goldHarvested[c.id] ?? 0) > 0);
+        const pantryStocked = PANTRY_ITEMS.filter((p) => (state.pantry[p.id] ?? 0) > 0);
+        if (stocked.length === 0 && goldStocked.length === 0 && pantryStocked.length === 0) {
+          bodyHtml = `<div class="sheet-grid">${cotdBanner}<div class="card"><div class="card-sub">Your harvest basket is empty right now. Grow crops, forage, or craft artisan goods to sell in Oakhaven!</div></div></div>`;
         } else {
-          bodyHtml = `<div class="sheet-grid">${stocked
-            .map((c) => {
-              const qty = state.harvested[c.id] ?? 0;
-              const entry = state.market[c.id];
-              const price = getCropSellPrice(c.id, state);
-              const trendTag =
-                entry?.trend === 'surge'
-                  ? `<span class="mini-tag surge">SURGE ▲▲</span>`
-                  : entry?.trend === 'up'
-                    ? `<span class="mini-tag up">Rising ▲</span>`
-                    : entry?.trend === 'down'
-                      ? `<span class="mini-tag down">Low ▼</span>`
-                      : '';
-              return `
-                <div class="card">
-                  <div class="card-left">
-                    <div class="crop-swatch" style="background:linear-gradient(135deg,${c.primaryColor},${c.secondaryColor})">${qty}</div>
-                    <div class="card-info">
-                      <div class="card-title">${c.name} ${trendTag}</div>
-                      <div class="card-sub">${price}c ea · ${(price * qty).toLocaleString()}c all</div>
-                    </div>
-                  </div>
-                  <div style="display:flex;gap:5px">
-                    <button class="btn btn-gold" data-sell="${c.id}" data-all="0">1</button>
-                    <button class="btn btn-sage" data-sell="${c.id}" data-all="1">All</button>
+          const regularCards = stocked.map((c) => {
+            const qty = state.harvested[c.id] ?? 0;
+            const entry = state.market[c.id];
+            const price = getCropSellPrice(c.id, state);
+            const isCotd = state.cropOfTheDay === c.id;
+            const trendTag = isCotd
+              ? `<span class="mini-tag surge">2× TODAY ★</span>`
+              : entry?.trend === 'surge'
+                ? `<span class="mini-tag surge">SURGE ▲▲</span>`
+                : entry?.trend === 'up'
+                  ? `<span class="mini-tag up">Rising ▲</span>`
+                  : entry?.trend === 'down'
+                    ? `<span class="mini-tag down">Low ▼</span>`
+                    : '';
+            return `
+              <div class="card">
+                <div class="card-left">
+                  <div class="crop-swatch" style="background:linear-gradient(135deg,${c.primaryColor},${c.secondaryColor})">${qty}</div>
+                  <div class="card-info">
+                    <div class="card-title">${c.name} ${trendTag}</div>
+                    <div class="card-sub">${price}c ea · ${(price * qty).toLocaleString()}c all</div>
                   </div>
                 </div>
-              `;
-            })
-            .join('')}</div>`;
+                <div style="display:flex;gap:5px">
+                  <button class="btn btn-gold" data-sell="${c.id}" data-all="0">1</button>
+                  <button class="btn btn-sage" data-sell="${c.id}" data-all="1">All</button>
+                </div>
+              </div>
+            `;
+          });
+          const goldCards = goldStocked.map((c) => {
+            const qty = state.goldHarvested[c.id] ?? 0;
+            const price = Math.round(getCropSellPrice(c.id, state) * 1.8);
+            return `
+              <div class="card" style="border-color:#d49a2a;">
+                <div class="card-left">
+                  <div class="crop-swatch" style="background:linear-gradient(135deg,#ffd966,${c.primaryColor})">★${qty}</div>
+                  <div class="card-info">
+                    <div class="card-title">Gold ${c.name} <span class="mini-tag heirloom">Gold ★</span></div>
+                    <div class="card-sub">${price}c ea (or put in Seed Maker for 3× seeds!)</div>
+                  </div>
+                </div>
+                <div style="display:flex;gap:5px">
+                  <button class="btn btn-gold" data-sell-gold="${c.id}" data-all="0">1</button>
+                  <button class="btn btn-sage" data-sell-gold="${c.id}" data-all="1">All</button>
+                </div>
+              </div>
+            `;
+          });
+          const pantryCards = pantryStocked.map((p) => {
+            const qty = state.pantry[p.id] ?? 0;
+            const price = getPantrySellPrice(p.id, state);
+            return `
+              <div class="card">
+                <div class="card-left">
+                  <div class="crop-swatch" style="background:${p.color}">${qty}</div>
+                  <div class="card-info">
+                    <div class="card-title">${escapeHtml(p.name)} <span class="mini-tag up">${p.category}</span></div>
+                    <div class="card-sub">${price}c ea · ${(price * qty).toLocaleString()}c all</div>
+                  </div>
+                </div>
+                <div style="display:flex;gap:5px">
+                  <button class="btn btn-gold" data-sell-pantry="${p.id}" data-all="0">1</button>
+                  <button class="btn btn-sage" data-sell-pantry="${p.id}" data-all="1">All</button>
+                </div>
+              </div>
+            `;
+          });
+          bodyHtml = `<div class="sheet-grid">${cotdBanner}${[...goldCards, ...pantryCards, ...regularCards].join('')}</div>`;
         }
       } else {
-        bodyHtml = `<div class="sheet-grid">${state.contracts
+        const port = state.portContract;
+        const portCard = port
+          ? (() => {
+              const crop = getCrop(port.cropId);
+              const have = state.harvested[port.cropId] ?? 0;
+              const daysLeft = Math.max(0, port.expiresDay - state.totalDays);
+              const canShip = !port.completed && have >= port.qty;
+              return `
+                <div class="card" style="grid-column:1/-1;border-color:#4f7c9e;background:linear-gradient(135deg,#eef7ff,#dfeeff);">
+                  <div class="card-left">
+                    <div class="crop-swatch" style="background:#5c8db3">⚓</div>
+                    <div class="card-info">
+                      <div class="card-title">Delivery Port: ${escapeHtml(port.title)} <span class="mini-tag surge">${daysLeft}d left</span></div>
+                      <div class="card-sub">Bulk: ${port.qty}× ${crop?.name ?? port.cropId} (${have}/${port.qty}) · ${port.rewardCoins}c + ${port.rewardRep} rep${port.rewardHeirloom ? ' + 1 Heirloom Seed!' : ''}</div>
+                    </div>
+                  </div>
+                  <button class="btn ${port.completed ? 'btn-soft' : 'btn-gold'}" id="btn-port-contract" ${canShip ? '' : 'disabled'}>
+                    ${port.completed ? 'Shipped!' : 'Ship Bulk'}
+                  </button>
+                </div>`;
+            })()
+          : '';
+        bodyHtml = `<div class="sheet-grid">${portCard}${state.contracts
           .map((ct) => {
             const crop = getCrop(ct.cropId);
             const v = VILLAGERS[ct.villagerId];
@@ -1786,23 +1950,29 @@ export class UiManager {
         ${discountPct > 0 ? `<span class="mini-tag up">Barnaby -${discountPct}%</span>` : ''}
       `;
       const unlockedCount = state.beds.filter((b) => b.state !== 'locked').length;
+      const maxBeds = 16 + (state.expansionEast ? 4 : 0) + (state.expansionWest ? 4 : 0);
       const bedCost = getBedUnlockCost(unlockedCount, state);
       const sprinklerCount = state.beds.filter((b) => b.hasSprinkler).length;
       const sprCost = getSprinklerCost(sprinklerCount, state);
       const ghCost = getGreenhouseCost(state);
+      const scCost = getScarecrowCost(state);
       const hiveCost = getBeehiveCost(state.beehives, state);
       const wcCost = getWateringCanCost(state.wateringCanLevel, state);
+      const hoeCost = getHoeUpgradeCost(state.hoeLevel, state);
+      const basketCost = getBasketUpgradeCost(state.basketLevel, state);
+      const eastCost = getExpansionCost('east', state);
+      const westCost = getExpansionCost('west', state);
       const compostCost = 18;
 
       bodyHtml = `
         <div class="sheet-grid">
           <div class="card">
             <div class="card-info">
-              <div class="card-title">Raised Garden Bed (${unlockedCount}/16)</div>
+              <div class="card-title">Raised Garden Bed (${unlockedCount}/${maxBeds})</div>
               <div class="card-sub">Expand your homestead with another cedar bed ready to plant.</div>
             </div>
-            <button class="btn btn-sage" id="btn-build-bed" ${unlockedCount >= 16 || state.coins < bedCost ? 'disabled' : ''}>
-              ${unlockedCount >= 16 ? 'Maxed' : `${bedCost}c`}
+            <button class="btn btn-sage" id="btn-build-bed" ${unlockedCount >= maxBeds || state.coins < bedCost ? 'disabled' : ''}>
+              ${unlockedCount >= maxBeds ? 'Maxed' : `${bedCost}c`}
             </button>
           </div>
 
@@ -1819,7 +1989,7 @@ export class UiManager {
           <div class="card">
             <div class="card-info">
               <div class="card-title">Glass Greenhouse ${state.greenhouseUnlocked ? '<span class="mini-tag up">Built</span>' : ''}</div>
-              <div class="card-sub">Protects back row (4 beds) from frost with +85% growth speed.</div>
+              <div class="card-sub">Repairs back row (4 beds) for out-of-season crops &amp; +85% speed.</div>
             </div>
             <button class="btn btn-gold" id="btn-buy-greenhouse" ${state.greenhouseUnlocked || state.coins < ghCost ? 'disabled' : ''}>
               ${state.greenhouseUnlocked ? 'Built' : `${ghCost}c`}
@@ -1828,8 +1998,18 @@ export class UiManager {
 
           <div class="card">
             <div class="card-info">
+              <div class="card-title">Straw-Hat Scarecrow ${state.scarecrowBuilt ? '<span class="mini-tag up">Built</span>' : ''}</div>
+              <div class="card-sub">Automatically scares crows away from your outdoor crops!</div>
+            </div>
+            <button class="btn btn-sage" id="btn-buy-scarecrow" ${state.scarecrowBuilt || state.coins < scCost ? 'disabled' : ''}>
+              ${state.scarecrowBuilt ? 'Built' : `${scCost}c`}
+            </button>
+          </div>
+
+          <div class="card">
+            <div class="card-info">
               <div class="card-title">Meadow Beehive (${state.beehives}/2)</div>
-              <div class="card-sub">+12% growth speed &amp; higher hybrid discovery odds.</div>
+              <div class="card-sub">Produces floral Honey variants influenced by nearby flowers!</div>
             </div>
             <button class="btn btn-sage" id="btn-buy-beehive" ${state.beehives >= 2 || state.coins < hiveCost ? 'disabled' : ''}>
               ${state.beehives >= 2 ? 'Maxed' : `${hiveCost}c`}
@@ -1838,26 +2018,258 @@ export class UiManager {
 
           <div class="card">
             <div class="card-info">
-              <div class="card-title">Watering Can Tier ${state.wateringCanLevel}/4</div>
-              <div class="card-sub">Upgraded spout splashes neighboring beds automatically.</div>
+              <div class="card-title">Watering Can · ${TOOL_TIER_NAMES[state.wateringCanLevel]}</div>
+              <div class="card-sub">Wider mini-game sweet spot + splashes neighboring beds!</div>
             </div>
             <button class="btn btn-sage" id="btn-upgrade-can" ${state.wateringCanLevel >= 4 || state.coins < wcCost ? 'disabled' : ''}>
-              ${state.wateringCanLevel >= 4 ? 'Maxed' : `${wcCost}c`}
+              ${state.wateringCanLevel >= 4 ? 'Gold ✓' : `${wcCost}c`}
             </button>
           </div>
 
           <div class="card">
             <div class="card-info">
-              <div class="card-title">Leaf Compost (Bag: ${state.compost})</div>
-              <div class="card-sub">+55% faster growth &amp; bonus harvest yield per scoop.</div>
+              <div class="card-title">Garden Hoe · ${TOOL_TIER_NAMES[state.hoeLevel]}</div>
+              <div class="card-sub">Widens weed-clearing &amp; tilling Swift Prep bonus window.</div>
+            </div>
+            <button class="btn btn-sage" id="btn-upgrade-hoe" ${state.hoeLevel >= 4 || state.coins < hoeCost ? 'disabled' : ''}>
+              ${state.hoeLevel >= 4 ? 'Gold ✓' : `${hoeCost}c`}
+            </button>
+          </div>
+
+          <div class="card">
+            <div class="card-info">
+              <div class="card-title">Harvest Basket · ${TOOL_TIER_NAMES[state.basketLevel]}</div>
+              <div class="card-sub">Stronger pull speed &amp; higher Gold Star crop chance!</div>
+            </div>
+            <button class="btn btn-sage" id="btn-upgrade-basket" ${state.basketLevel >= 4 || state.coins < basketCost ? 'disabled' : ''}>
+              ${state.basketLevel >= 4 ? 'Gold ✓' : `${basketCost}c`}
+            </button>
+          </div>
+
+          <div class="card">
+            <div class="card-info">
+              <div class="card-title">Craft Compost (Weeds: ${state.weeds})</div>
+              <div class="card-sub">Turn 2 cleared weeds into 1 rich compost scoop (or buy below).</div>
             </div>
             <div style="display:flex;gap:5px">
+              <button class="btn btn-gold" id="btn-craft-compost" ${state.weeds < 2 ? 'disabled' : ''}>2→1</button>
               <button class="btn btn-sage" data-buy-compost="1" ${state.coins < compostCost ? 'disabled' : ''}>${compostCost}c</button>
-              <button class="btn btn-soft" data-buy-compost="5" ${state.coins < compostCost * 5 ? 'disabled' : ''}>×5</button>
             </div>
+          </div>
+
+          ${(['jam_maker', 'tea_dryer', 'flour_mill', 'seed_maker'] as const)
+            .map((mid) => {
+              const meta = ARTISAN_MACHINES[mid];
+              const cost = getMachineUnlockCost(mid, state);
+              const built = state.machines[mid].unlocked;
+              return `
+                <div class="card">
+                  <div class="card-info">
+                    <div class="card-title">${meta.name} ${built ? '<span class="mini-tag up">Built</span>' : ''}</div>
+                    <div class="card-sub">${meta.description}</div>
+                  </div>
+                  <button class="btn btn-sage" data-unlock-machine="${mid}" ${built || state.coins < cost ? 'disabled' : ''}>
+                    ${built ? 'Built' : `${cost}c`}
+                  </button>
+                </div>`;
+            })
+            .join('')}
+
+          <div class="card">
+            <div class="card-info">
+              <div class="card-title">East Plot Deed ${state.expansionEast ? '<span class="mini-tag up">Owned</span>' : ''}</div>
+              <div class="card-sub">Unlocks 4 adjacent raised beds east of your homestead!</div>
+            </div>
+            <button class="btn btn-gold" data-buy-expansion="east" ${state.expansionEast || state.coins < eastCost ? 'disabled' : ''}>
+              ${state.expansionEast ? 'Owned' : `${eastCost}c`}
+            </button>
+          </div>
+
+          <div class="card">
+            <div class="card-info">
+              <div class="card-title">West Plot Deed ${state.expansionWest ? '<span class="mini-tag up">Owned</span>' : ''}</div>
+              <div class="card-sub">Unlocks 4 adjacent raised beds west of your homestead!</div>
+            </div>
+            <button class="btn btn-gold" data-buy-expansion="west" ${state.expansionWest || state.coins < westCost ? 'disabled' : ''}>
+              ${state.expansionWest ? 'Owned' : `${westCost}c`}
+            </button>
           </div>
         </div>
       `;
+    } else if (this.sheet === 'kitchen') {
+      title = "Rowan's Farmhouse";
+      headerMetaHtml = `<span class="sheet-coin-pill"><span class="icon">${ICONS.coin}</span><span>${state.coins.toLocaleString()}</span></span>`;
+      const tab = this.sheetTab || 'cook';
+      tabsHtml = `
+        <button class="sheet-tab ${tab === 'cook' ? 'active' : ''}" data-tab="cook">Kitchen</button>
+        <button class="sheet-tab ${tab === 'homestead' ? 'active' : ''}" data-tab="homestead">Homestead</button>
+      `;
+
+      if (tab === 'cook') {
+        const buffSec = Math.ceil(state.kitchenBuffTimer);
+        const buffBanner =
+          buffSec > 0
+            ? `<div class="card" style="grid-column:1/-1;background:#eef9e6;border-color:#69ad55;">
+                <div class="card-info"><div class="card-title">Cozy Hearth Buff Active! (+25% growth speed · ${buffSec}s)</div></div>
+              </div>`
+            : '';
+        bodyHtml = `<div class="sheet-grid">${buffBanner}${COOKING_RECIPES.map((r) => {
+          const canCook = r.ingredients.every((ing) => {
+            const have = ing.source === 'harvested' ? (state.harvested[ing.id] ?? 0) : (state.pantry[ing.id] ?? 0);
+            return have >= ing.qty;
+          });
+          const ingSummary = r.ingredients
+            .map((ing) => {
+              const have = ing.source === 'harvested' ? (state.harvested[ing.id] ?? 0) : (state.pantry[ing.id] ?? 0);
+              return `${ing.label} (${have}/${ing.qty})`;
+            })
+            .join(' + ');
+          return `
+            <div class="card">
+              <div class="card-info">
+                <div class="card-title">${escapeHtml(r.name)}</div>
+                <div class="card-sub">${escapeHtml(ingSummary)}</div>
+                <div class="card-sub" style="opacity:0.85">${escapeHtml(r.description)}</div>
+              </div>
+              <button class="btn btn-gold" data-cook="${r.id}" ${canCook ? '' : 'disabled'}>Cook</button>
+            </div>`;
+        }).join('')}</div>`;
+      } else {
+        const roofCards = ROOF_PALETTES.map((p) => {
+          const active = state.roofColor === p.id;
+          return `
+            <div class="card">
+              <div class="card-left">
+                <div class="crop-swatch" style="background:${p.hex}"></div>
+                <div class="card-info">
+                  <div class="card-title">${p.name} Roof</div>
+                  <div class="card-sub">${active ? 'Currently painted' : p.cost === 0 ? 'Free' : `${p.cost}c`}</div>
+                </div>
+              </div>
+              <button class="btn ${active ? 'btn-soft' : 'btn-sage'}" data-roof="${p.id}" ${active || state.coins < p.cost ? 'disabled' : ''}>
+                ${active ? 'Active' : 'Paint'}
+              </button>
+            </div>`;
+        }).join('');
+
+        const decorDefs: Array<{ key: keyof GameState['decor']; label: string; desc: string }> = [
+          { key: 'stonePaths', label: 'Stepping Stone Paths', desc: 'Instanced mossy flagstones connecting yard & machines.' },
+          { key: 'flowerArch', label: 'Blossom Garden Arch', desc: 'Trellis archway framed in climbing spring flowers.' },
+          { key: 'pennantGarland', label: 'Pennant Garland', desc: 'Festive pastel flags strung toward the windmill!' },
+        ];
+        const decorCards = decorDefs.map((d) => {
+          const owned = state.decor[d.key];
+          const cost = getDecorCost(d.key, state);
+          return `
+            <div class="card">
+              <div class="card-info">
+                <div class="card-title">${d.label} ${owned ? '<span class="mini-tag up">Placed</span>' : ''}</div>
+                <div class="card-sub">${d.desc}</div>
+              </div>
+              <button class="btn btn-sage" data-decor="${d.key}" ${owned || state.coins < cost ? 'disabled' : ''}>
+                ${owned ? 'Placed' : `${cost}c`}
+              </button>
+            </div>`;
+        }).join('');
+
+        const petCard = `
+          <div class="card" style="grid-column:1/-1;background:linear-gradient(135deg,#fff8e8,#f5ebd6);">
+            <div class="card-info">
+              <div class="card-title">Homestead Companion ${state.pet !== 'none' ? `<span class="mini-tag up">${state.pet === 'dog' ? 'Pip (Dog)' : 'Mochi (Cat)'}</span>` : ''}</div>
+              <div class="card-sub">Follows Rowan across Cloverhollow and digs up bonus coins, compost &amp; seeds!</div>
+            </div>
+            <div style="display:flex;gap:6px">
+              <button class="btn ${state.pet === 'dog' ? 'btn-gold' : 'btn-sage'}" data-adopt-pet="dog">${state.pet === 'dog' ? 'Pip ✓' : 'Adopt Dog (120c)'}</button>
+              <button class="btn ${state.pet === 'cat' ? 'btn-gold' : 'btn-sage'}" data-adopt-pet="cat">${state.pet === 'cat' ? 'Mochi ✓' : 'Adopt Cat (120c)'}</button>
+            </div>
+          </div>`;
+
+        bodyHtml = `<div class="sheet-grid">${petCard}${roofCards}${decorCards}</div>`;
+      }
+    } else if (this.sheet === 'artisan') {
+      const mid = this.activeMachineId;
+      const meta = ARTISAN_MACHINES[mid];
+      const m = state.machines[mid];
+      title = meta.name;
+      headerMetaHtml = `<span class="sheet-coin-pill"><span class="icon">${ICONS.coin}</span><span>${state.coins.toLocaleString()}</span></span>`;
+
+      if (!m.unlocked) {
+        const cost = getMachineUnlockCost(mid, state);
+        bodyHtml = `<div class="sheet-grid"><div class="card" style="grid-column:1/-1">
+          <div class="card-info"><div class="card-title">Build ${meta.name}</div><div class="card-sub">${meta.description}</div></div>
+          <button class="btn btn-gold" data-unlock-machine="${mid}" ${state.coins < cost ? 'disabled' : ''}>Build (${cost}c)</button>
+        </div></div>`;
+      } else if (m.ready) {
+        const outName = mid === 'seed_maker' ? `${m.outputQty}× ${getCrop(m.outputId)?.name ?? m.outputId} Seed` : `${m.outputQty}× ${getPantryItem(m.outputId)?.name ?? m.outputId}`;
+        bodyHtml = `<div class="sheet-grid"><div class="card" style="grid-column:1/-1;border-color:#d49a2a;">
+          <div class="card-info"><div class="card-title">Ready to Collect!</div><div class="card-sub">${escapeHtml(outName)}</div></div>
+          <button class="btn btn-gold" id="btn-collect-machine">Collect</button>
+        </div></div>`;
+      } else if (m.busy) {
+        bodyHtml = `<div class="sheet-grid"><div class="card" style="grid-column:1/-1">
+          <div class="card-info"><div class="card-title">Crafting in Progress (${Math.round(m.progress * 100)}%)</div><div class="card-sub">Check back soon — a golden READY badge will float above the machine!</div></div>
+        </div></div>`;
+      } else if (mid === 'seed_maker') {
+        const goldCards = CROP_LIST.filter((c) => (state.goldHarvested[c.id] ?? 0) > 0).map(
+          (c) => `<div class="card" style="border-color:#d49a2a">
+            <div class="card-info"><div class="card-title">Gold ${c.name} (${state.goldHarvested[c.id]}) <span class="mini-tag heirloom">3× Seeds</span></div><div class="card-sub">Converts into 3× high-grade seeds!</div></div>
+            <button class="btn btn-gold" data-start-machine="seed_maker" data-input="${c.id}" data-source="gold">Make</button>
+          </div>`
+        );
+        const regCards = CROP_LIST.filter((c) => (state.harvested[c.id] ?? 0) > 0).map(
+          (c) => `<div class="card">
+            <div class="card-info"><div class="card-title">${c.name} (${state.harvested[c.id]})</div><div class="card-sub">Converts into 2× seeds!</div></div>
+            <button class="btn btn-sage" data-start-machine="seed_maker" data-input="${c.id}" data-source="harvested">Make</button>
+          </div>`
+        );
+        bodyHtml =
+          goldCards.length === 0 && regCards.length === 0
+            ? `<div class="card"><div class="card-sub">Harvest crops first (Gold Star crops yield 3× seeds!).</div></div>`
+            : `<div class="sheet-grid">${[...goldCards, ...regCards].join('')}</div>`;
+      } else {
+        const inputs = getMachineInputs(mid);
+        bodyHtml = `<div class="sheet-grid">${inputs
+          .map((opt) => {
+            const have = opt.source === 'harvested' ? (state.harvested[opt.inputId] ?? 0) : (state.pantry[opt.inputId] ?? 0);
+            return `<div class="card">
+              <div class="card-info">
+                <div class="card-title">${opt.label} (${have})</div>
+                <div class="card-sub">→ ${opt.outputLabel} (${meta.processSeconds}s)</div>
+              </div>
+              <button class="btn btn-sage" data-start-machine="${mid}" data-input="${opt.inputId}" data-source="${opt.source}" ${have < 1 ? 'disabled' : ''}>Load</button>
+            </div>`;
+          })
+          .join('')}</div>`;
+      }
+    } else if (this.sheet === 'orchard') {
+      const slot = state.orchard[this.activeOrchardIdx];
+      title = `Orchard Plot #${this.activeOrchardIdx + 1}`;
+      headerMetaHtml = `<span class="sheet-coin-pill"><span class="icon">${ICONS.coin}</span><span>${state.coins.toLocaleString()}</span></span>`;
+      if (!slot || !slot.species) {
+        bodyHtml = `<div class="sheet-grid">${(['apple', 'peach', 'cherry'] as const)
+          .map((sp) => {
+            const meta = FRUIT_TREES[sp];
+            return `<div class="card">
+              <div class="card-left">
+                <div class="crop-swatch" style="background:${meta.fruitColor}">●</div>
+                <div class="card-info">
+                  <div class="card-title">${meta.name}</div>
+                  <div class="card-sub">Grows in ${meta.growSeconds}s, bears fruit every ${meta.fruitCycleSeconds}s forever!</div>
+                </div>
+              </div>
+              <button class="btn btn-sage" data-plant-tree="${sp}" ${state.coins < meta.saplingCost ? 'disabled' : ''}>${meta.saplingCost}c</button>
+            </div>`;
+          })
+          .join('')}</div>`;
+      } else {
+        const meta = FRUIT_TREES[slot.species];
+        bodyHtml = `<div class="card">
+          <div class="card-info">
+            <div class="card-title">${meta.name}</div>
+            <div class="card-sub">${slot.fruitReady ? 'Fruit is ripe on the branches — close and tap Pick!' : slot.mature ? `Next harvest: ${Math.round(slot.fruitTimer * 100)}%` : `Sapling growth: ${Math.round(slot.growthProgress * 100)}%`}</div>
+          </div>
+        </div>`;
+      }
     } else if (this.sheet === 'villagers' || this.sheet === 'season') {
       title = 'Journal & Almanac';
       const defaultTab = this.sheet === 'season' ? 'season' : 'neighbors';
@@ -2307,20 +2719,74 @@ export class UiManager {
         this.actions.sellCrop(btn.dataset.sell!, btn.dataset.all === '1');
       });
     });
+    this.sheetEl.querySelectorAll<HTMLButtonElement>('[data-sell-gold]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.actions.sellGoldCrop(btn.dataset.sellGold!, btn.dataset.all === '1');
+      });
+    });
+    this.sheetEl.querySelectorAll<HTMLButtonElement>('[data-sell-pantry]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.actions.sellPantryItem(btn.dataset.sellPantry!, btn.dataset.all === '1');
+      });
+    });
     this.sheetEl.querySelectorAll<HTMLButtonElement>('[data-contract]').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.actions.completeContract(btn.dataset.contract!);
       });
     });
+    this.sheetEl.querySelector('#btn-port-contract')?.addEventListener('click', () => this.actions.completePortContract());
 
-    // Build bindings
+    // Build & Phase 2 bindings
     this.sheetEl.querySelector('#btn-build-bed')?.addEventListener('click', () => this.actions.unlockNextBed());
     this.sheetEl.querySelector('#btn-buy-sprinkler')?.addEventListener('click', () => this.actions.buySprinkler());
     this.sheetEl.querySelector('#btn-buy-greenhouse')?.addEventListener('click', () => this.actions.buyGreenhouse());
+    this.sheetEl.querySelector('#btn-buy-scarecrow')?.addEventListener('click', () => this.actions.buyScarecrow());
     this.sheetEl.querySelector('#btn-buy-beehive')?.addEventListener('click', () => this.actions.buyBeehive());
     this.sheetEl.querySelector('#btn-upgrade-can')?.addEventListener('click', () => this.actions.upgradeWateringCan());
+    this.sheetEl.querySelector('#btn-upgrade-hoe')?.addEventListener('click', () => this.actions.upgradeHoe());
+    this.sheetEl.querySelector('#btn-upgrade-basket')?.addEventListener('click', () => this.actions.upgradeBasket());
+    this.sheetEl.querySelector('#btn-craft-compost')?.addEventListener('click', () => this.actions.craftCompostFromWeeds());
     this.sheetEl.querySelectorAll<HTMLButtonElement>('[data-buy-compost]').forEach((btn) => {
       btn.addEventListener('click', () => this.actions.buyCompost(Number(btn.dataset.buyCompost)));
+    });
+    this.sheetEl.querySelectorAll<HTMLButtonElement>('[data-unlock-machine]').forEach((btn) => {
+      btn.addEventListener('click', () => this.actions.unlockMachine(btn.dataset.unlockMachine as ArtisanMachineId));
+    });
+    this.sheetEl.querySelectorAll<HTMLButtonElement>('[data-start-machine]').forEach((btn) => {
+      btn.addEventListener('click', () =>
+        this.actions.startMachine(
+          btn.dataset.startMachine as ArtisanMachineId,
+          btn.dataset.input!,
+          btn.dataset.source as 'harvested' | 'pantry' | 'gold'
+        )
+      );
+    });
+    this.sheetEl.querySelector('#btn-collect-machine')?.addEventListener('click', () =>
+      this.actions.collectMachine(this.activeMachineId)
+    );
+    this.sheetEl.querySelectorAll<HTMLButtonElement>('[data-plant-tree]').forEach((btn) => {
+      btn.addEventListener('click', () =>
+        this.actions.plantFruitTree(this.activeOrchardIdx, btn.dataset.plantTree as FruitTreeSpecies)
+      );
+    });
+    this.sheetEl.querySelectorAll<HTMLButtonElement>('[data-cook]').forEach((btn) => {
+      btn.addEventListener('click', () => this.actions.cookRecipe(btn.dataset.cook!));
+    });
+    this.sheetEl.querySelectorAll<HTMLButtonElement>('[data-roof]').forEach((btn) => {
+      btn.addEventListener('click', () => this.actions.setRoofColor(btn.dataset.roof as RoofColorId));
+    });
+    this.sheetEl.querySelectorAll<HTMLButtonElement>('[data-decor]').forEach((btn) => {
+      btn.addEventListener('click', () =>
+        this.actions.buyDecor(btn.dataset.decor as keyof GameState['decor'])
+      );
+    });
+    this.sheetEl.querySelectorAll<HTMLButtonElement>('[data-adopt-pet]').forEach((btn) => {
+      btn.addEventListener('click', () => this.actions.adoptPet(btn.dataset.adoptPet as PetKind));
+    });
+    this.sheetEl.querySelectorAll<HTMLButtonElement>('[data-buy-expansion]').forEach((btn) => {
+      btn.addEventListener('click', () =>
+        this.actions.buyExpansion(btn.dataset.buyExpansion as 'east' | 'west')
+      );
     });
 
     // Villager & letter bindings

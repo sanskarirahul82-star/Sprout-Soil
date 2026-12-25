@@ -1,7 +1,8 @@
 import { getCrop, getSeasonBonus } from '../crops/cropData';
+import { FRUIT_TREES, isHybridFlower } from './phase2Data';
 import { getPrestigeProgress, getGrowthSpeedMultiplier } from './prestige';
 import { createEmptyDailyLedger } from './state';
-import type { DailyLedger, GameState, WeatherType } from './types';
+import type { ArtisanMachineId, DailyLedger, GameState, WeatherType } from './types';
 
 export interface AutomationEvents {
   rainStarted: boolean;
@@ -13,11 +14,17 @@ export interface AutomationEvents {
   kikiWatered: number[];
   kikiGiftedCompost: boolean;
   kikiGiftedSeed: string | null;
+  honeyReady: number[];
+  machinesReady: ArtisanMachineId[];
+  fruitReady: number[];
+  crowEvent: { bedId: number; scared: boolean } | null;
+  petFoundItem: { label: string; coins?: number; compost?: number; seedId?: string; pantryId?: string } | null;
 }
 
 /**
  * Steps crop growth, soil evaporation, rain/drizzle auto-watering, puddle drying,
- * copper sprinklers, Kiki's foraging helper perk, and dynamic time/weather progression.
+ * copper sprinklers, Kiki's foraging helper perk, beehives, artisan machines,
+ * fruit trees, crow deterrence, pet digging, and dynamic time/weather progression.
  */
 export function tickSimulation(state: GameState, dt: number): AutomationEvents {
   const ev: AutomationEvents = {
@@ -30,6 +37,11 @@ export function tickSimulation(state: GameState, dt: number): AutomationEvents {
     kikiWatered: [],
     kikiGiftedCompost: false,
     kikiGiftedSeed: null,
+    honeyReady: [],
+    machinesReady: [],
+    fruitReady: [],
+    crowEvent: null,
+    petFoundItem: null,
   };
 
   // Time speed multiplier (cozy ~125s per day, relaxed ~200s, brisk ~68s)
@@ -61,11 +73,12 @@ export function tickSimulation(state: GameState, dt: number): AutomationEvents {
         ev.newSeason = true;
       }
 
-      // Reset daily villager interactions & start a fresh ledger for the new day
+      // Reset daily villager interactions, foraging spots & start a fresh ledger for the new day
       (['mei', 'barnaby', 'sora', 'kiki'] as const).forEach((vid) => {
         state.villagers[vid].talkedToday = false;
         state.villagers[vid].giftedToday = false;
       });
+      state.foragedToday = [];
       state.dailyLedger = createEmptyDailyLedger(state.year, state.season, state.dayInSeason);
 
       // Gentle morning mist chance at dawn
@@ -175,14 +188,137 @@ export function tickSimulation(state: GameState, dt: number): AutomationEvents {
         const fertilityFactor = 1 + bed.fertility * 0.55;
         const seasonBonus = getSeasonBonus(crop, state.season, bed.inGreenhouse && state.greenhouseUnlocked);
         const globalMult = getGrowthSpeedMultiplier(state, bed.inGreenhouse);
+        const kitchenMult = state.kitchenBuffTimer > 0 ? 1.25 : 1.0;
 
-        const rate = (1 / crop.growSeconds) * moistureFactor * fertilityFactor * seasonBonus * globalMult;
+        const rate =
+          (1 / crop.growSeconds) * moistureFactor * fertilityFactor * seasonBonus * globalMult * kitchenMult;
         bed.growthProgress = Math.min(1, bed.growthProgress + rate * dt);
 
         if (bed.growthProgress >= 1) {
           bed.state = 'ready';
           ev.cropsBecameReady.push(bed.id);
         }
+      }
+    }
+  }
+
+  // Kitchen cozy meal/tea buff countdown
+  if (state.started && state.kitchenBuffTimer > 0) {
+    state.kitchenBuffTimer = Math.max(0, state.kitchenBuffTimer - dt);
+  }
+
+  // Beehive Honey Production (#21) — influenced by nearby flowers!
+  if (state.started && state.beehives > 0) {
+    const activeFlowers = state.beds.filter((b) => {
+      if ((b.state !== 'growing' && b.state !== 'ready') || !b.cropId) return false;
+      const c = getCrop(b.cropId);
+      return c?.category === 'flower' || isHybridFlower(b.cropId);
+    });
+    const pickHoneyType = (): string => {
+      if (activeFlowers.some((b) => b.cropId && isHybridFlower(b.cropId))) return 'blossom_honey';
+      if (activeFlowers.some((b) => b.cropId === 'lavender')) return 'lavender_honey';
+      if (activeFlowers.some((b) => b.cropId === 'sunflower')) return 'sunbeam_honey';
+      return 'wildflower_honey';
+    };
+    const flowerSpeedBoost = 1 + Math.min(0.6, activeFlowers.length * 0.12);
+    for (let i = 0; i < Math.min(2, state.beehives); i++) {
+      if (state.beehiveReady[i]) continue;
+      state.beehiveTimers[i] = Math.min(
+        1,
+        (state.beehiveTimers[i] ?? 0) + (dt / 42) * flowerSpeedBoost
+      );
+      if (state.beehiveTimers[i] >= 1) {
+        state.beehiveTimers[i] = 0;
+        state.beehiveReady[i] = pickHoneyType();
+        ev.honeyReady.push(i);
+      }
+    }
+  }
+
+  // Artisan Machines & Seed Maker (#22, #28)
+  if (state.started) {
+    (['jam_maker', 'tea_dryer', 'flour_mill', 'seed_maker'] as const).forEach((mid) => {
+      const m = state.machines[mid];
+      if (!m || !m.unlocked || !m.busy || m.ready) return;
+      m.progress = Math.min(1, m.progress + dt / Math.max(1, m.duration));
+      if (m.progress >= 1) {
+        m.busy = false;
+        m.ready = true;
+        ev.machinesReady.push(mid);
+      }
+    });
+  }
+
+  // Fruit Trees (#19) — cyclical growth & fruiting
+  if (state.started) {
+    for (const slot of state.orchard) {
+      if (!slot.species) continue;
+      const meta = FRUIT_TREES[slot.species];
+      if (!slot.mature) {
+        slot.growthProgress = Math.min(1, slot.growthProgress + dt / meta.growSeconds);
+        if (slot.growthProgress >= 1) {
+          slot.mature = true;
+          slot.fruitTimer = 0.65; // first fruit arrives soon after maturing!
+        }
+      } else if (!slot.fruitReady) {
+        slot.fruitTimer = Math.min(1, slot.fruitTimer + dt / meta.fruitCycleSeconds);
+        if (slot.fruitTimer >= 1) {
+          slot.fruitTimer = 0;
+          slot.fruitReady = true;
+          ev.fruitReady.push(slot.id);
+        }
+      }
+    }
+  }
+
+  // Scarecrow & Crow visits (#27) — cozy occasional crow swoosh during daylight
+  if (
+    state.started &&
+    state.weather !== 'rain' &&
+    state.timeOfDay > 0.12 &&
+    state.timeOfDay < 0.72 &&
+    Math.random() < dt * 0.012
+  ) {
+    const vulnerable = state.beds.filter(
+      (b) => b.state === 'growing' && !b.inGreenhouse && b.growthProgress > 0.25 && b.growthProgress < 0.95
+    );
+    if (vulnerable.length > 0) {
+      const victim = vulnerable[Math.floor(Math.random() * vulnerable.length)];
+      if (state.scarecrowBuilt) {
+        state.stats.crowsScared = (state.stats.crowsScared ?? 0) + 1;
+        ev.crowEvent = { bedId: victim.id, scared: true };
+      } else {
+        victim.growthProgress = Math.max(0.05, victim.growthProgress - 0.1);
+        ev.crowEvent = { bedId: victim.id, scared: false };
+      }
+    }
+  }
+
+  // Pet Companion digging finds (#33)
+  if (state.started && state.pet !== 'none') {
+    state.petDigCooldown -= dt;
+    if (state.petDigCooldown <= 0) {
+      state.petDigCooldown = 48 + Math.random() * 22;
+      const roll = Math.random();
+      state.stats.petFinds = (state.stats.petFinds ?? 0) + 1;
+      if (roll < 0.35) {
+        const coins = 12 + Math.floor(Math.random() * 18);
+        state.coins += coins;
+        state.stats.totalCoinsEarned += coins;
+        state.stats.lifetimeCoinsEarned += coins;
+        state.dailyLedger.coinsEarned += coins;
+        ev.petFoundItem = { label: `${coins} coins`, coins };
+      } else if (roll < 0.65) {
+        state.compost += 1;
+        ev.petFoundItem = { label: '1× Leaf Compost', compost: 1 };
+      } else if (roll < 0.85) {
+        state.pantry.mushroom = (state.pantry.mushroom ?? 0) + 1;
+        ev.petFoundItem = { label: '1× Woodland Chanterelle', pantryId: 'mushroom' };
+      } else {
+        const seedPool = ['tulip', 'rose', 'strawberry', 'lavender'];
+        const pick = seedPool[Math.floor(Math.random() * seedPool.length)];
+        state.seeds[pick] = (state.seeds[pick] ?? 0) + 1;
+        ev.petFoundItem = { label: `1× ${getCrop(pick)?.name ?? pick} Seed`, seedId: pick };
       }
     }
   }

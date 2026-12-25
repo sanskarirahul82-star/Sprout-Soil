@@ -18,6 +18,51 @@ export type BedState = 'locked' | 'overgrown' | 'untilled' | 'tilled' | 'growing
 export type ZoneId = 'homestead' | 'market' | 'workshop' | 'heart_tree';
 export type InventorySortMode = 'name' | 'qty' | 'value';
 
+export type ArtisanMachineId = 'jam_maker' | 'tea_dryer' | 'flour_mill' | 'seed_maker';
+export type FruitTreeSpecies = 'apple' | 'peach' | 'cherry';
+export type ForageNodeKind = 'berry' | 'mushroom' | 'herb';
+export type PetKind = 'none' | 'dog' | 'cat';
+export type RoofColorId = 'terracotta' | 'sage' | 'slate' | 'honey' | 'plum';
+
+export interface ArtisanMachineState {
+  unlocked: boolean;
+  busy: boolean;
+  inputId: string | null;
+  outputId: string | null;
+  outputQty: number;
+  progress: number; // 0..1
+  duration: number; // seconds
+  ready: boolean;
+  isGoldSeed?: boolean;
+}
+
+export interface FruitTreeSlot {
+  id: number; // 0..2
+  species: FruitTreeSpecies | null;
+  growthProgress: number; // 0..1 (reaches mature at 1)
+  mature: boolean;
+  fruitReady: boolean;
+  fruitTimer: number; // 0..1 cyclic fruiting progress
+}
+
+export interface PortBulkContract {
+  id: string;
+  cropId: string;
+  qty: number;
+  rewardCoins: number;
+  rewardRep: number;
+  rewardHeirloom?: number;
+  expiresDay: number;
+  completed: boolean;
+  title: string;
+}
+
+export interface HomesteadDecor {
+  stonePaths: boolean;
+  flowerArch: boolean;
+  pennantGarland: boolean;
+}
+
 export interface DailyLedger {
   dayStamp: string;
   coinsEarned: number;
@@ -76,7 +121,7 @@ export interface CropDefinition {
 }
 
 export interface GardenBedData {
-  id: number; // 0..15 (4x4 grid)
+  id: number; // 0..15 (4x4 grid) + 16..19 (east deed) + 20..23 (west deed)
   row: number;
   col: number;
   state: BedState;
@@ -162,6 +207,12 @@ export interface GameStats {
   cropsHarvestedById: Record<string, number>;
   fishCaught?: number;
   bugsCaught?: number;
+  dishesCooked?: number;
+  artisanCrafted?: number;
+  foragedItems?: number;
+  fruitHarvested?: number;
+  crowsScared?: number;
+  petFinds?: number;
 }
 
 export interface GameState {
@@ -179,7 +230,10 @@ export interface GameState {
   weatherTimer: number;
   puddleWetness: number; // 0..1 reflective road puddles after rain, drying by noon
   wateringCanLevel: number; // 1..4
+  hoeLevel: number; // 1..4 (Basic/Bronze/Iron/Gold)
+  basketLevel: number; // 1..4 (Basic/Bronze/Iron/Gold)
   compost: number;
+  weeds: number;
   selectedTool: ToolId;
   selectedSeed: string;
   heldGiftCropId: string | null;
@@ -188,10 +242,27 @@ export interface GameState {
   campfireLit: boolean;
   shrineVisitedDay: number;
   greenhouseUnlocked: boolean;
+  scarecrowBuilt: boolean;
   beehives: number; // 0..2
+  beehiveTimers: number[]; // 0..1 honey production timer per hive
+  beehiveReady: (string | null)[]; // ready honey item id per hive
+  machines: Record<ArtisanMachineId, ArtisanMachineState>;
+  orchard: FruitTreeSlot[];
+  foragedToday: number[];
+  cropOfTheDay: string;
+  portContract: PortBulkContract | null;
+  roofColor: RoofColorId;
+  decor: HomesteadDecor;
+  pet: PetKind;
+  petDigCooldown: number;
+  expansionEast: boolean;
+  expansionWest: boolean;
+  kitchenBuffTimer: number;
   beds: GardenBedData[];
   seeds: Record<string, number>;
   harvested: Record<string, number>;
+  goldHarvested: Record<string, number>;
+  pantry: Record<string, number>;
   discoveredCrops: string[];
   villagers: Record<VillagerId, VillagerState>;
   market: Record<string, MarketEntry>;

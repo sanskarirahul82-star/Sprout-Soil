@@ -1,14 +1,22 @@
 import * as THREE from 'three';
 import { getCrop } from '../crops/cropData';
 import { VILLAGERS } from '../story/characters';
+import { ARTISAN_MACHINES, FRUIT_TREES, getExpansionCost, getMachineUnlockCost } from '../systems/phase2Data';
 import { getBedUnlockCost } from '../systems/state';
-import type { GameState, VillagerId } from '../systems/types';
+import type { ArtisanMachineId, GameState, VillagerId } from '../systems/types';
 import {
+  ARTISAN_STATIONS,
+  BEEHIVE_POSITIONS,
   CAMPFIRE_POS,
+  COMPOST_POS,
   DELIVERY_PORT_INTERACT_POS,
+  EAST_DEED_SIGN_POS,
+  FARMHOUSE_DOOR_POS,
+  FORAGE_NODES,
   HEART_TREE_INTERACT_POS,
   MAILBOX_POS,
   MARKET_INTERACT_POS,
+  ORCHARD_POSITIONS,
   PICNIC_INTERACT_POS,
   POND_POS,
   POND_RADIUS,
@@ -16,6 +24,7 @@ import {
   SIGNPOSTS,
   VILLAGE_BENCHES,
   WATERFALL_INTERACT_POS,
+  WEST_DEED_SIGN_POS,
   WORKSHOP_INTERACT_POS,
   getTerrainHeight,
 } from './worldLayout';
@@ -35,7 +44,15 @@ export type InteractKind =
   | 'fishing'
   | 'waterfall'
   | 'picnic'
-  | 'catch_bug';
+  | 'catch_bug'
+  | 'farmhouse'
+  | 'compost_bin'
+  | 'beehive'
+  | 'artisan'
+  | 'orchard'
+  | 'forage'
+  | 'deed'
+  | 'pet';
 
 export interface InteractTarget {
   id: string;
@@ -49,6 +66,11 @@ export interface InteractTarget {
   villagerId?: VillagerId;
   signId?: string;
   benchId?: string;
+  beehiveIdx?: number;
+  machineId?: ArtisanMachineId;
+  orchardIdx?: number;
+  forageId?: number;
+  deedSide?: 'east' | 'west';
   badge?: boolean;
 }
 
@@ -66,6 +88,14 @@ const REACH = {
   shrine: 3.2,
   waterfall: 3.8,
   picnic: 3.0,
+  farmhouse: 3.2,
+  compost: 2.5,
+  beehive: 2.5,
+  artisan: 2.5,
+  orchard: 2.8,
+  forage: 2.4,
+  deed: 2.8,
+  pet: 2.5,
 } as const;
 
 const HEART_THRESHOLDS = [1, 2, 3, 5];
@@ -102,6 +132,14 @@ export class InteractionSystem {
   private readonly waterfallWorldPos: THREE.Vector3;
   private readonly picnicWorldPos: THREE.Vector3;
   private readonly pondFishWorldPos: THREE.Vector3;
+  private readonly farmhouseDoorWorldPos: THREE.Vector3;
+  private readonly compostWorldPos: THREE.Vector3;
+  private readonly beehiveWorldPositions: THREE.Vector3[];
+  private readonly artisanWorldPositions: THREE.Vector3[];
+  private readonly orchardWorldPositions: THREE.Vector3[];
+  private readonly forageWorldPositions: THREE.Vector3[];
+  private readonly eastDeedWorldPos: THREE.Vector3;
+  private readonly westDeedWorldPos: THREE.Vector3;
   private readonly benchWorldPositions: THREE.Vector3[];
   private readonly signWorldPositions: THREE.Vector3[];
   private readonly bestTarget: InteractTarget = {
@@ -168,6 +206,38 @@ export class InteractionSystem {
       POND_POS.x + POND_RADIUS * 0.65,
       getTerrainHeight(POND_POS.x + POND_RADIUS * 0.65, POND_POS.z + 2.2),
       POND_POS.z + 2.2
+    );
+    this.farmhouseDoorWorldPos = new THREE.Vector3(
+      FARMHOUSE_DOOR_POS.x,
+      getTerrainHeight(FARMHOUSE_DOOR_POS.x, FARMHOUSE_DOOR_POS.z),
+      FARMHOUSE_DOOR_POS.z
+    );
+    this.compostWorldPos = new THREE.Vector3(
+      COMPOST_POS.x,
+      getTerrainHeight(COMPOST_POS.x, COMPOST_POS.z),
+      COMPOST_POS.z
+    );
+    this.beehiveWorldPositions = BEEHIVE_POSITIONS.map(
+      (p) => new THREE.Vector3(p.x, getTerrainHeight(p.x, p.z), p.z)
+    );
+    this.artisanWorldPositions = ARTISAN_STATIONS.map(
+      (s) => new THREE.Vector3(s.x, getTerrainHeight(s.x, s.z), s.z)
+    );
+    this.orchardWorldPositions = ORCHARD_POSITIONS.map(
+      (p) => new THREE.Vector3(p.x, getTerrainHeight(p.x, p.z), p.z)
+    );
+    this.forageWorldPositions = FORAGE_NODES.map(
+      (f) => new THREE.Vector3(f.x, getTerrainHeight(f.x, f.z), f.z)
+    );
+    this.eastDeedWorldPos = new THREE.Vector3(
+      EAST_DEED_SIGN_POS.x,
+      getTerrainHeight(EAST_DEED_SIGN_POS.x, EAST_DEED_SIGN_POS.z),
+      EAST_DEED_SIGN_POS.z
+    );
+    this.westDeedWorldPos = new THREE.Vector3(
+      WEST_DEED_SIGN_POS.x,
+      getTerrainHeight(WEST_DEED_SIGN_POS.x, WEST_DEED_SIGN_POS.z),
+      WEST_DEED_SIGN_POS.z
     );
     this.benchWorldPositions = VILLAGE_BENCHES.map(
       (b) => new THREE.Vector3(b.x, getTerrainHeight(b.x, b.z), b.z)
@@ -241,7 +311,8 @@ export class InteractionSystem {
     bedPositions: { bedId: number; pos: THREE.Vector3 }[],
     villagerPositions: { id: VillagerId; pos: THREE.Vector3 }[],
     isSitting = false,
-    sittingBenchId: string | null = null
+    sittingBenchId: string | null = null,
+    activePetPos: THREE.Vector3 | null = null
   ): InteractTarget | null {
     if (isSitting && sittingBenchId) {
       const idx = VILLAGE_BENCHES.findIndex((b) => b.id === sittingBenchId);
@@ -280,7 +351,14 @@ export class InteractionSystem {
       bedId?: number,
       villagerId?: VillagerId,
       signId?: string,
-      benchId?: string
+      benchId?: string,
+      extra?: {
+        beehiveIdx?: number;
+        machineId?: ArtisanMachineId;
+        orchardIdx?: number;
+        forageId?: number;
+        deedSide?: 'east' | 'west';
+      }
     ): void => {
       const dx = worldPos.x - playerPos.x;
       const dz = worldPos.z - playerPos.z;
@@ -304,10 +382,15 @@ export class InteractionSystem {
         out.villagerId = villagerId;
         out.signId = signId;
         out.benchId = benchId;
+        out.beehiveIdx = extra?.beehiveIdx;
+        out.machineId = extra?.machineId;
+        out.orchardIdx = extra?.orchardIdx;
+        out.forageId = extra?.forageId;
+        out.deedSide = extra?.deedSide;
       }
     };
 
-    // 1. Garden beds
+    // 1. Garden beds (skip expansion beds whose deed isn't purchased yet!)
     let unlockedCount = 0;
     for (let i = 0; i < state.beds.length; i++) {
       if (state.beds[i].state !== 'locked') unlockedCount++;
@@ -319,6 +402,8 @@ export class InteractionSystem {
 
     for (let i = 0; i < bedPositions.length; i++) {
       const entry = bedPositions[i];
+      if (entry.bedId >= 16 && entry.bedId < 20 && !state.expansionEast) continue;
+      if (entry.bedId >= 20 && !state.expansionWest) continue;
       const bed = state.beds[entry.bedId];
       if (!bed) continue;
       const dx = entry.pos.x - playerPos.x;
@@ -516,19 +601,25 @@ export class InteractionSystem {
       !state.campfireBuilt && state.coins >= 30
     );
 
-    // 8. Delivery Port Pier (Deliver Crates / Fish)
+    // 8. Delivery Port Pier (Deliver Crates / Timed Bulk Contract / Fish)
     const holdingRod = state.selectedTool === 'fishing_rod';
+    const portReady = Boolean(
+      state.portContract &&
+        !state.portContract.completed &&
+        (state.harvested[state.portContract.cropId] ?? 0) >= state.portContract.qty
+    );
+    const anyDeliveryReady = contractReady || portReady;
     considerRaw(
       'delivery_port',
       holdingRod ? 'fishing' : 'delivery_port',
-      holdingRod ? 'Fish' : 'Deliver',
-      holdingRod ? 'Fish at Pier' : 'Deliver Crates',
+      holdingRod ? 'Fish' : portReady ? 'Ship Bulk' : 'Deliver',
+      holdingRod ? 'Fish at Pier' : portReady ? 'Ship Bulk Order!' : 'Deliver Crates',
       holdingRod ? 'fish' : 'anchor',
       this.deliveryPortWorldPos,
       REACH.deliveryPort,
-      contractReady && !holdingRod ? 'gold' : 'default',
-      contractReady ? 0.22 : 0.08,
-      contractReady && !holdingRod
+      anyDeliveryReady && !holdingRod ? 'gold' : 'default',
+      anyDeliveryReady ? 0.24 : 0.08,
+      anyDeliveryReady && !holdingRod
     );
 
     // 9. Pond Fishing Spot (always works with Fishing Rod, or gentle prompt at pond rim)
@@ -621,6 +712,200 @@ export class InteractionSystem {
         0.5,
         'story',
         -0.5
+      );
+    }
+
+    // 14b. Rowan's Farmhouse Door — Kitchen (Cooking) & Homestead Customization (#30, #32, #33, #34)
+    considerRaw(
+      'farmhouse_door',
+      'farmhouse',
+      'Home',
+      'Kitchen & Homestead',
+      'home',
+      this.farmhouseDoorWorldPos,
+      REACH.farmhouse,
+      'story',
+      0.09
+    );
+
+    // 14c. Compost Bin — Craft Compost from Weeds (#18)
+    const canCraftCompost = state.weeds >= 2;
+    considerRaw(
+      'compost_bin',
+      'compost_bin',
+      'Compost',
+      canCraftCompost ? `Craft Compost (${state.weeds} weeds)` : `Compost Bin (${state.weeds}/2 weeds)`,
+      'compost',
+      this.compostWorldPos,
+      REACH.compost,
+      canCraftCompost ? 'gold' : 'default',
+      canCraftCompost ? 0.16 : 0.04,
+      canCraftCompost
+    );
+
+    // 14d. Beehives — Collect Honey influenced by nearby flowers (#21)
+    for (let i = 0; i < Math.min(2, state.beehives); i++) {
+      const readyHoney = state.beehiveReady[i];
+      considerRaw(
+        `beehive_${i}`,
+        'beehive',
+        readyHoney ? 'Collect' : 'Honey',
+        readyHoney ? 'Collect Honey!' : `Bees Working (${Math.round((state.beehiveTimers[i] ?? 0) * 100)}%)`,
+        'spark',
+        this.beehiveWorldPositions[i],
+        REACH.beehive,
+        readyHoney ? 'gold' : 'default',
+        readyHoney ? 0.25 : 0.02,
+        Boolean(readyHoney),
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        { beehiveIdx: i }
+      );
+    }
+
+    // 14e. Artisan Machines & Seed Maker (#22, #28)
+    for (let i = 0; i < ARTISAN_STATIONS.length; i++) {
+      const s = ARTISAN_STATIONS[i];
+      const m = state.machines[s.id];
+      const meta = ARTISAN_MACHINES[s.id];
+      const unlockCost = getMachineUnlockCost(s.id, state);
+      const label = !m.unlocked ? 'Build' : m.ready ? 'Collect' : m.busy ? 'Working' : 'Use';
+      const prompt = !m.unlocked
+        ? `Build ${meta.shortLabel} (${unlockCost}c)`
+        : m.ready
+          ? `Collect ${meta.shortLabel}!`
+          : m.busy
+            ? `${meta.shortLabel} (${Math.round(m.progress * 100)}%)`
+            : meta.name;
+      considerRaw(
+        `artisan_${s.id}`,
+        'artisan',
+        label,
+        prompt,
+        m.ready ? 'harvest' : 'build',
+        this.artisanWorldPositions[i],
+        REACH.artisan,
+        m.ready ? 'gold' : m.unlocked ? 'default' : 'locked',
+        m.ready ? 0.26 : 0.06,
+        m.ready || (!m.unlocked && state.coins >= unlockCost),
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        { machineId: s.id }
+      );
+    }
+
+    // 14f. Plantable Fruit Trees (#19)
+    for (let i = 0; i < ORCHARD_POSITIONS.length; i++) {
+      const slot = state.orchard[i];
+      const meta = slot?.species ? FRUIT_TREES[slot.species] : null;
+      const label = !slot?.species ? 'Plant' : slot.fruitReady ? 'Pick' : slot.mature ? 'Growing' : 'Sapling';
+      const prompt = !slot?.species
+        ? 'Plant Fruit Tree'
+        : slot.fruitReady
+          ? `Pick ${meta?.name ?? 'Fruit'}!`
+          : slot.mature
+            ? `${meta?.name} (${Math.round(slot.fruitTimer * 100)}%)`
+            : `${meta?.name} (${Math.round(slot.growthProgress * 100)}%)`;
+      considerRaw(
+        `orchard_${i}`,
+        'orchard',
+        label,
+        prompt,
+        slot?.fruitReady ? 'harvest' : 'tree',
+        this.orchardWorldPositions[i],
+        REACH.orchard,
+        slot?.fruitReady ? 'gold' : 'story',
+        slot?.fruitReady ? 0.24 : 0.05,
+        Boolean(slot?.fruitReady),
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        { orchardIdx: i }
+      );
+    }
+
+    // 14g. Wild Forage Nodes (#29)
+    for (let i = 0; i < FORAGE_NODES.length; i++) {
+      if (state.foragedToday.includes(i)) continue;
+      const node = FORAGE_NODES[i];
+      considerRaw(
+        `forage_${node.id}`,
+        'forage',
+        'Forage',
+        node.name,
+        'seed',
+        this.forageWorldPositions[i],
+        REACH.forage,
+        'story',
+        0.18,
+        true,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        { forageId: node.id }
+      );
+    }
+
+    // 14h. Adjacent Expansion Deed Signs (#34)
+    if (!state.expansionEast) {
+      const cost = getExpansionCost('east', state);
+      considerRaw(
+        'deed_east',
+        'deed',
+        'Buy Deed',
+        `East Expansion (${cost}c)`,
+        'build',
+        this.eastDeedWorldPos,
+        REACH.deed,
+        'locked',
+        0.06,
+        state.coins >= cost,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        { deedSide: 'east' }
+      );
+    }
+    if (!state.expansionWest) {
+      const cost = getExpansionCost('west', state);
+      considerRaw(
+        'deed_west',
+        'deed',
+        'Buy Deed',
+        `West Expansion (${cost}c)`,
+        'build',
+        this.westDeedWorldPos,
+        REACH.deed,
+        'locked',
+        0.06,
+        state.coins >= cost,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        { deedSide: 'west' }
+      );
+    }
+
+    // 14i. Adopted Pet Companion (#33)
+    if (state.pet !== 'none' && activePetPos) {
+      considerRaw(
+        'pet_companion',
+        'pet',
+        'Pet',
+        state.pet === 'dog' ? 'Pet Pip (Dog)' : 'Pet Mochi (Cat)',
+        'heart',
+        activePetPos,
+        REACH.pet,
+        'story',
+        0.05
       );
     }
 
