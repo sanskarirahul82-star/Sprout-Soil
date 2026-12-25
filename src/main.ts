@@ -2099,9 +2099,11 @@ function updatePlayerMovement(dt: number): void {
   }
 
   if (isAirborne) {
+    if (!Number.isFinite(playerJumpVy)) playerJumpVy = 0;
+    if (!Number.isFinite(playerJumpY)) playerJumpY = 0;
     playerJumpVy -= JUMP_GRAVITY * dt;
     playerJumpY += playerJumpVy * dt;
-    if (playerJumpY <= 0) {
+    if (!Number.isFinite(playerJumpY) || playerJumpY <= 0) {
       playerJumpY = 0;
       playerJumpVy = 0;
       isAirborne = false;
@@ -2219,7 +2221,8 @@ function getQuestCompassTarget(): { x: number; z: number } {
 
 function animate(now: number): void {
   requestAnimationFrame(animate);
-  const dt = Math.min(0.05, (now - prevTime) / 1000);
+  const rawDt = (now - prevTime) / 1000;
+  const dt = Number.isFinite(rawDt) ? Math.min(0.05, Math.max(0, rawDt)) : 0.016;
   prevTime = now;
   elapsed += dt;
 

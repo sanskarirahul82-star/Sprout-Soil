@@ -162,17 +162,22 @@ export class PlayerCharacter {
   }
 
   public setPose(x: number, y: number, z: number, yaw: number, jumpHeight = 0): void {
-    this.position.set(x, y, z);
-    this.yaw = yaw;
-    this.jumpHeight = Math.max(0, jumpHeight);
-    this.group.position.set(x, y, z);
-    this.group.rotation.y = yaw;
+    const sx = Number.isFinite(x) ? x : this.position.x;
+    const sy = Number.isFinite(y) ? y : this.position.y;
+    const sz = Number.isFinite(z) ? z : this.position.z;
+    const syaw = Number.isFinite(yaw) ? yaw : this.yaw;
+    const sjump = Number.isFinite(jumpHeight) ? Math.max(0, jumpHeight) : 0;
+    this.position.set(sx, sy, sz);
+    this.yaw = syaw;
+    this.jumpHeight = sjump;
+    this.group.position.set(sx, sy, sz);
+    this.group.rotation.y = syaw;
   }
 
   public setAirborne(airborne: boolean, vy: number, heightAboveGround: number): void {
-    this.isAirborne = airborne;
-    this.jumpVy = vy;
-    this.jumpHeight = Math.max(0, heightAboveGround);
+    this.isAirborne = Boolean(airborne);
+    this.jumpVy = Number.isFinite(vy) ? vy : 0;
+    this.jumpHeight = Number.isFinite(heightAboveGround) ? Math.max(0, heightAboveGround) : 0;
   }
 
   public triggerLandSquash(): void {
