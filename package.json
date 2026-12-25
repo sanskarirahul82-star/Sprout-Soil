@@ -3,7 +3,7 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "Sprout & Soil — Cozy 3D mobile gardening simulation and visual novel",
+  "description": "Sprout & Soil — Cozy 2D hand-illustrated botanical shop, garden RPG, and visual novel",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
@@ -17,12 +17,10 @@
     "@capacitor/core": "^8.0.0",
     "@capacitor/haptics": "^8.0.0",
     "@capacitor/status-bar": "^8.0.0",
-    "@capgo/capacitor-updater": "^8.54.10",
-    "three": "^0.188.0"
+    "@capgo/capacitor-updater": "^8.54.10"
   },
   "devDependencies": {
     "@capacitor/cli": "^8.0.0",
-    "@types/three": "^0.188.0",
     "typescript": "^5.8.3",
     "vite": "^6.3.5"
   }
