@@ -56,6 +56,12 @@ export class PlayerCharacter {
   private smoothSpeedRatio = 0;
   private interactTimer = 0;
   private readonly interactDuration = 0.42;
+  private jumpHeight = 0;
+  private jumpVy = 0;
+  private isAirborne = false;
+  private landSquash = 0;
+  private isSitting = false;
+  private readonly bodyVisualScale = new THREE.Vector3(1, 1, 1);
 
   constructor() {
     this.group.name = 'player_rowan';
@@ -155,11 +161,26 @@ export class PlayerCharacter {
       });
   }
 
-  public setPose(x: number, y: number, z: number, yaw: number): void {
+  public setPose(x: number, y: number, z: number, yaw: number, jumpHeight = 0): void {
     this.position.set(x, y, z);
     this.yaw = yaw;
-    this.group.position.copy(this.position);
+    this.jumpHeight = Math.max(0, jumpHeight);
+    this.group.position.set(x, y, z);
     this.group.rotation.y = yaw;
+  }
+
+  public setAirborne(airborne: boolean, vy: number, heightAboveGround: number): void {
+    this.isAirborne = airborne;
+    this.jumpVy = vy;
+    this.jumpHeight = Math.max(0, heightAboveGround);
+  }
+
+  public triggerLandSquash(): void {
+    this.landSquash = 1.0;
+  }
+
+  public setSitting(sitting: boolean): void {
+    this.isSitting = sitting;
   }
 
   public triggerInteractAnim(): void {
@@ -171,15 +192,16 @@ export class PlayerCharacter {
     const safeDt = Math.min(dt, 0.08);
     this.elapsed += safeDt;
 
-    const targetRatio = maxSpeed > 0.01 ? THREE.MathUtils.clamp(moveSpeed / maxSpeed, 0, 1.35) : 0;
+    const targetRatio =
+      this.isSitting || maxSpeed <= 0.01 ? 0 : THREE.MathUtils.clamp(moveSpeed / maxSpeed, 0, 1.35);
     const blend = 1 - Math.exp(-12 * safeDt);
     this.smoothSpeedRatio += (targetRatio - this.smoothSpeedRatio) * blend;
 
-    const moving = moveSpeed > 0.3;
+    const moving = !this.isSitting && !this.isAirborne && moveSpeed > 0.3;
     const prevPhase = this.stridePhase;
     let stepped = false;
 
-    if (moving || this.smoothSpeedRatio > 0.06) {
+    if (moving || (!this.isAirborne && this.smoothSpeedRatio > 0.06)) {
       const freq = 6.2 + this.smoothSpeedRatio * 5.6;
       this.stridePhase += safeDt * freq;
       if (moving && Math.floor(prevPhase / Math.PI) !== Math.floor(this.stridePhase / Math.PI)) {
@@ -188,31 +210,62 @@ export class PlayerCharacter {
     }
 
     const r = this.smoothSpeedRatio;
-    const bounce = Math.abs(Math.sin(this.stridePhase));
-    this.shadowDisc.scale.setScalar(1 - bounce * 0.09 * r);
+    const bounce = this.isAirborne ? 0 : Math.abs(Math.sin(this.stridePhase));
+
+    // Squash & stretch during jump takeoff/air/landing
+    if (this.landSquash > 0) {
+      this.landSquash = Math.max(0, this.landSquash - safeDt * 5.8);
+    }
+    const airStretch = this.isAirborne ? THREE.MathUtils.clamp(this.jumpVy * 0.018, -0.07, 0.14) : 0;
+    const squash = this.landSquash * 0.18;
+    const scaleY = 1 + airStretch - squash;
+    const scaleXZ = 1 / Math.sqrt(Math.max(0.7, scaleY));
+    this.bodyVisualScale.set(scaleXZ, scaleY, scaleXZ);
+
+    // Keep shadow disc firmly grounded while Rowan hops upward!
+    this.shadowDisc.position.y = 0.032;
+    const shadowFade = THREE.MathUtils.clamp(1 - this.jumpHeight * 0.24, 0.45, 1.0);
+    this.shadowDisc.scale.setScalar((1 - bounce * 0.09 * r) * shadowFade);
 
     if (this.interactTimer > 0) {
       this.interactTimer = Math.max(0, this.interactTimer - safeDt);
     }
 
+    const bodyOffsetY = this.isSitting ? -0.26 : this.jumpHeight;
+
     if (this.loadedModel) {
-      if (moving || r > 0.12) {
+      if (this.isAirborne) {
+        this.loadedModel.setAnimation('idle', 0.8);
+      } else if (moving || r > 0.12) {
         this.loadedModel.setAnimation('walk', THREE.MathUtils.clamp(0.85 + r * 0.55, 0.75, 1.65));
       } else if (this.interactTimer <= 0) {
         this.loadedModel.setAnimation('idle', 1);
       }
       this.loadedModel.update(safeDt);
-      // Gentle lantern bob synced to walk cycle
-      this.lanternGroup.position.y = 0.72 + bounce * 0.04 * r + Math.sin(this.elapsed * 2.2) * 0.01;
+      this.loadedModel.root.position.y = bodyOffsetY;
+      this.loadedModel.root.scale.copy(this.bodyVisualScale);
+      // Gentle lantern bob synced to walk cycle or jump height
+      this.lanternGroup.position.y =
+        0.72 + bodyOffsetY + bounce * 0.04 * r + Math.sin(this.elapsed * 2.2) * 0.01;
     } else {
-      this.fallbackRig.update(safeDt, r, this.elapsed, 0);
-      if (this.interactTimer > 0) {
+      this.fallbackRig.update(safeDt, this.isAirborne ? 0 : r, this.elapsed, 0);
+      this.fallbackRig.group.position.y = bodyOffsetY;
+      this.fallbackRig.group.scale.copy(this.bodyVisualScale);
+      if (this.isAirborne) {
+        // Cheerful hop pose: arms raised slightly, legs tucked!
+        const tuck = THREE.MathUtils.clamp(this.jumpHeight * 0.9, 0, 0.65);
+        this.fallbackRig.leftArmPivot.rotation.x = -0.85 * tuck;
+        this.fallbackRig.rightArmPivot.rotation.x = -0.85 * tuck;
+        this.fallbackRig.bodyPivot.rotation.x = -0.08 * tuck;
+      } else if (this.isSitting) {
+        this.fallbackRig.bodyPivot.rotation.x = 0.05;
+      } else if (this.interactTimer > 0) {
         const t = 1 - this.interactTimer / this.interactDuration;
         const reach = Math.sin(t * Math.PI);
         this.fallbackRig.rightArmPivot.rotation.x = -1.3 * reach;
         this.fallbackRig.bodyPivot.rotation.x += 0.12 * reach;
       }
-      this.lanternGroup.position.y = 0.72 + bounce * 0.045 * r;
+      this.lanternGroup.position.y = 0.72 + bodyOffsetY + bounce * 0.045 * r;
     }
 
     // Warm lantern glow at dusk/night via emissive material + soft halo sprite

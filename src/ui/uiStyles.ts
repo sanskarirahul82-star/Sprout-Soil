@@ -1565,6 +1565,353 @@ const OVERHAUL_CSS = /* css */ `
 .ss-fps-badge.hidden {
   display: none;
 }
+
+/* ============================================================
+   8. PHASE 1: COMPASS BAR, AUTO-RUN, JUMP, RADIAL WHEEL & LEDGER
+   ============================================================ */
+.ss-compass-bar {
+  position: fixed;
+  top: calc(10px + var(--safe-top));
+  left: 50%;
+  transform: translateX(-50%);
+  width: clamp(160px, 28vw, 240px);
+  height: 30px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(64, 40, 22, 0.86) 0%, rgba(44, 27, 14, 0.88) 100%);
+  border: 2px solid rgba(255, 232, 186, 0.55);
+  box-shadow: 0 3px 10px rgba(24, 14, 7, 0.34);
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 19;
+}
+.ss-compass-bar.hidden {
+  display: none;
+}
+.ss-compass-center-tick {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 2px;
+  height: 7px;
+  background: #ffd966;
+  border-radius: 0 0 2px 2px;
+  z-index: 3;
+}
+.ss-compass-track {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+.ss-compass-marker {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  will-change: transform, opacity;
+  pointer-events: none;
+}
+.ss-compass-cardinal {
+  font-size: 0.62rem;
+  font-weight: 800;
+  color: rgba(255, 242, 212, 0.72);
+  letter-spacing: 0.04em;
+}
+.ss-compass-cardinal.north {
+  color: #ffd966;
+}
+.ss-compass-pin {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: rgba(253, 245, 228, 0.94);
+  border: 1.5px solid #5c391b;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+.ss-compass-pin .icon {
+  width: 12px;
+  height: 12px;
+}
+.ss-compass-pin.quest {
+  background: #ffe066;
+  border-color: #8f5c0d;
+  animation: ssQuestGlow 2s ease-in-out infinite;
+}
+
+/* Auto-Run Lock Button beside Thumbstick (44x44px touch target) */
+.ss-autorun-btn {
+  position: absolute;
+  right: -52px;
+  bottom: 10px;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(180deg, rgba(253, 245, 228, 0.92) 0%, rgba(235, 214, 178, 0.92) 100%);
+  border: 2px solid var(--ss-wood);
+  box-shadow: var(--ss-shadow-soft);
+  color: var(--ss-wood-dark);
+  pointer-events: auto;
+}
+.ss-autorun-btn .icon {
+  width: 20px;
+  height: 20px;
+}
+.ss-autorun-btn.active {
+  background: linear-gradient(180deg, #79bf68 0%, #4b8a3e 100%);
+  border-color: #fff8ea;
+  color: #fffdf8;
+  box-shadow: 0 3px 0 #2f5b25, 0 0 0 3px rgba(121, 191, 104, 0.35);
+}
+
+/* Secondary action buttons (Jump + Quick-Equip Tool) */
+.ss-action-btn {
+  pointer-events: auto;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  background: linear-gradient(180deg, #fdf5e4 0%, #ebd5ae 100%);
+  border: 2.5px solid var(--ss-wood);
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.72), 0 3px 0 var(--ss-wood-dark), 0 6px 14px rgba(34, 20, 10, 0.28);
+  color: var(--ss-wood-dark);
+  position: relative;
+  touch-action: none;
+}
+.ss-action-btn .icon {
+  width: 22px;
+  height: 22px;
+}
+.ss-action-btn-lbl {
+  font-size: 0.56rem;
+  font-weight: 800;
+  line-height: 1;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+.ss-action-btn.jump {
+  background: linear-gradient(180deg, #dff3fa 0%, #a8dcf0 100%);
+  border-color: #2c6d8a;
+  color: #194d66;
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.78), 0 3px 0 #1f536b, 0 6px 14px rgba(25, 77, 102, 0.28);
+}
+.ss-action-btn.tool {
+  background: linear-gradient(180deg, #fff6db 0%, #f0d08a 100%);
+  border-color: #8f5c14;
+  color: #543208;
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.8), 0 3px 0 #7a4c0b, 0 6px 14px rgba(122, 76, 11, 0.28);
+}
+
+/* Quick-Equip Radial Wheel Overlay (#89) */
+.ss-radial-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 65;
+  background: rgba(28, 17, 9, 0.38);
+  backdrop-filter: blur(3px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+  animation: ssFadeIn 0.14s ease;
+}
+.ss-radial-wheel {
+  position: relative;
+  width: 244px;
+  height: 244px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(253, 245, 228, 0.24) 0%, rgba(58, 37, 21, 0.72) 72%);
+  border: 3px solid rgba(255, 232, 186, 0.65);
+  box-shadow: 0 16px 38px rgba(20, 11, 5, 0.5);
+}
+.ss-radial-center {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 70px;
+  height: 70px;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #fdf5e4 0%, #e7d0a6 100%);
+  border: 2.5px solid var(--ss-wood);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 4px;
+  font-size: 0.64rem;
+  font-weight: 800;
+  color: var(--ss-wood-dark);
+}
+.ss-radial-slice {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 60px;
+  height: 60px;
+  margin-left: -30px;
+  margin-top: -30px;
+  transform: translate(var(--rx), var(--ry));
+  border-radius: 50%;
+  background: linear-gradient(180deg, #fff9ec 0%, #ecd6ae 100%);
+  border: 2.5px solid var(--ss-wood);
+  box-shadow: 0 4px 10px rgba(28, 17, 9, 0.35);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  color: var(--ss-ink);
+  transition: transform 0.12s ease, background 0.12s ease;
+}
+.ss-radial-slice .icon {
+  width: 22px;
+  height: 22px;
+}
+.ss-radial-slice span:last-child {
+  font-size: 0.52rem;
+  font-weight: 800;
+  line-height: 1;
+}
+.ss-radial-slice.active,
+.ss-radial-slice.hover {
+  background: linear-gradient(180deg, #ffe588 0%, #efb435 100%);
+  border-color: #fffdf5;
+  transform: translate(var(--rx), var(--ry)) scale(1.12);
+}
+
+/* Inventory Bag Sort Toolbar (#95) */
+.ss-bag-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.ss-bag-cats {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.ss-bag-cat-btn {
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 800;
+  background: rgba(122, 75, 41, 0.12);
+  color: var(--ss-wood-dark);
+  border: 1.5px solid transparent;
+}
+.ss-bag-cat-btn.active {
+  background: var(--ss-sage);
+  color: #fffdf8;
+  border-color: var(--ss-sage-dark);
+}
+
+/* End-of-Day Summary Ledger Modal (#97) */
+.ss-ledger-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: rgba(24, 15, 9, 0.62);
+  backdrop-filter: blur(5px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+  pointer-events: auto;
+  animation: ssFadeIn 0.25s ease;
+}
+.ss-ledger-card {
+  width: min(520px, calc(100vw - 28px));
+  max-height: calc(100dvh - 28px);
+  overflow-y: auto;
+  padding: 18px 22px;
+  border-radius: 22px;
+  background:
+    radial-gradient(circle at 20% 0%, rgba(255, 255, 255, 0.55) 0%, transparent 55%),
+    linear-gradient(180deg, #fff9ec 0%, #f1e0be 100%);
+  border: 3px solid var(--ss-wood);
+  box-shadow: inset 0 0 0 2px rgba(255, 252, 244, 0.85), 0 6px 0 var(--ss-wood-dark), 0 22px 46px rgba(20, 11, 5, 0.5);
+  animation: ssPanelRise 0.3s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+.ss-ledger-title {
+  margin: 0 0 4px;
+  font-family: var(--font-display);
+  font-size: 1.32rem;
+  color: var(--ss-wood-dark);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ss-ledger-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 12px 0;
+}
+.ss-ledger-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: rgba(255, 252, 244, 0.78);
+  border: 1.5px solid rgba(122, 75, 41, 0.22);
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: var(--ss-ink);
+}
+.ss-ledger-val {
+  color: var(--ss-sage-dark);
+  font-weight: 800;
+}
+.ss-ledger-friends {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 8px 0 14px;
+}
+.ss-ledger-friend-chip {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #fde8ec;
+  border: 1.5px solid #d8637d;
+  color: #8c2d45;
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+
+@media (max-width: 780px) {
+  .ss-compass-bar {
+    width: 146px;
+    height: 26px;
+    top: calc(48px + var(--safe-top));
+  }
+  .zone-banner-wrap {
+    top: calc(80px + var(--safe-top));
+  }
+  .toast-stack {
+    top: calc(80px + var(--safe-top));
+  }
+  .ss-action-btn {
+    width: 48px;
+    height: 48px;
+  }
+}
 `;
 
 export function injectUiStyles(): void {

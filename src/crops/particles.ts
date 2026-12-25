@@ -295,6 +295,48 @@ export class ParticleSystem {
     }
   }
 
+  /** Soft ring of dust puffs when Rowan lands from a jump. */
+  public emitLandingDust(pos: THREE.Vector3): void {
+    const colors = [0xf5ebd8, 0xe2d3b8, 0xd1be9e];
+    for (let i = 0; i < 8; i++) {
+      const ang = (i / 8) * Math.PI * 2 + (Math.random() - 0.5) * 0.3;
+      const spd = 0.7 + Math.random() * 0.65;
+      this.tmpOrigin.set(pos.x, pos.y + 0.06, pos.z);
+      this.spawn(
+        this.tmpOrigin,
+        colors[i % colors.length],
+        Math.cos(ang) * spd,
+        0.42 + Math.random() * 0.35,
+        Math.sin(ang) * spd,
+        1.4,
+        0.38 + Math.random() * 0.16,
+        0.85,
+        0.08
+      );
+    }
+  }
+
+  /** Crisp droplet splashes when stepping or landing in puddles or water edges. */
+  public emitWaterRipple(pos: THREE.Vector3): void {
+    const colors = [0x8ee2ff, 0xc9f2ff, 0xffffff];
+    for (let i = 0; i < 6; i++) {
+      const ang = (i / 6) * Math.PI * 2 + Math.random() * 0.4;
+      const spd = 0.55 + Math.random() * 0.5;
+      this.tmpOrigin.set(pos.x, pos.y + 0.06, pos.z);
+      this.spawn(
+        this.tmpOrigin,
+        colors[i % colors.length],
+        Math.cos(ang) * spd,
+        1.05 + Math.random() * 0.6,
+        Math.sin(ang) * spd,
+        5.5,
+        0.36 + Math.random() * 0.12,
+        0.55,
+        0.06
+      );
+    }
+  }
+
   public update(dt: number): void {
     for (const p of this.pool) {
       if (!p.active) continue;

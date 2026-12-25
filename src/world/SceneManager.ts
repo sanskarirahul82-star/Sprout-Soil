@@ -4,6 +4,7 @@ import { ParticleSystem } from '../crops/particles';
 import type { GameState, VillagerId } from '../systems/types';
 import { CameraController, type TapEvent } from './cameraController';
 import { InteractionSystem, type InteractTarget } from './interactionSystem';
+import { LivingWorldSystem } from './livingWorld';
 import { PlayerCharacter } from './playerCharacter';
 import { SkyWeatherSystem, getTimePhase } from './skyWeather';
 import { TerrainAndProps } from './terrainAndProps';
@@ -41,6 +42,7 @@ export class SceneManager {
   public readonly villagers: VillagerFigures;
   public readonly skyWeather: SkyWeatherSystem;
   public readonly terrain: TerrainAndProps;
+  public readonly livingWorld: LivingWorldSystem;
   public readonly interactionSystem: InteractionSystem;
 
   private readonly bedViews: GardenBedView[] = [];
@@ -92,6 +94,10 @@ export class SceneManager {
       this.terrain.mailboxHitMesh
     );
 
+    // Phase 1 Living World: Landmarks, Benches, Campfire, Delivery Port, Puddles, Festivals & Wildlife
+    this.livingWorld = new LivingWorldSystem();
+    this.scene.add(this.livingWorld.group);
+
     this.villagers = new VillagerFigures();
     this.scene.add(this.villagers.group);
     this.hitTargets.push(...this.villagers.hitMeshes);
@@ -117,7 +123,7 @@ export class SceneManager {
     this.interactionSystem = new InteractionSystem();
     this.scene.add(this.interactionSystem.indicatorGroup);
 
-    this.particles = new ParticleSystem(160);
+    this.particles = new ParticleSystem(180);
     this.scene.add(this.particles.group);
 
     this.heartTreeFocusPos = new THREE.Vector3(
@@ -147,9 +153,9 @@ export class SceneManager {
     this.skyWeather.setQuality(high);
   }
 
-  public setPlayerPose(x: number, z: number, yaw: number): void {
+  public setPlayerPose(x: number, z: number, yaw: number, jumpHeight = 0): void {
     const y = getTerrainHeight(x, z);
-    this.player.setPose(x, y, z, yaw);
+    this.player.setPose(x, y, z, yaw, jumpHeight);
     this.cameraController.setFollowTarget(this.player.position, this.player.yaw);
     this.skyWeather.setFocusPosition(this.player.position);
   }
@@ -160,6 +166,14 @@ export class SceneManager {
 
   public emitFootstepDust(): void {
     this.particles.emitFootstepDust(this.player.position);
+  }
+
+  public emitLandingDust(): void {
+    this.particles.emitLandingDust(this.player.position);
+  }
+
+  public emitWaterRipple(): void {
+    this.particles.emitWaterRipple(this.player.position);
   }
 
   public emitHeartTreeMagic(): void {
@@ -179,6 +193,7 @@ export class SceneManager {
       setGardenBedActive(bed.row, bed.col, bed.state !== 'locked');
     }
     this.terrain.syncUpgrades(state);
+    this.livingWorld.syncState(state);
 
     // Show floating event bubble on villagers with unread daily chat or ready chapter
     for (let i = 0; i < this.villagerIds.length; i++) {
@@ -190,13 +205,19 @@ export class SceneManager {
     }
   }
 
-  public updateInteractTarget(state: GameState): InteractTarget | null {
+  public updateInteractTarget(
+    state: GameState,
+    isSitting = false,
+    sittingBenchId: string | null = null
+  ): InteractTarget | null {
     return this.interactionSystem.findBestTarget(
       this.player.position,
       this.player.yaw,
       state,
       this.bedPositions,
-      this.villagerPositions
+      this.villagerPositions,
+      isSitting,
+      sittingBenchId
     );
   }
 
@@ -262,8 +283,19 @@ export class SceneManager {
 
     const nightGlow = this.skyWeather.getNightGlow();
     const phase = getTimePhase(state.timeOfDay);
+    const windMult =
+      state.weather === 'breezy'
+        ? 1.88
+        : state.weather === 'rain'
+          ? 1.65
+          : state.weather === 'drizzle'
+            ? 1.18
+            : state.weather === 'mist'
+              ? 0.72
+              : 1.0;
 
     this.terrain.update(dt, elapsed, phase, nightGlow, state.weather);
+    this.livingWorld.update(dt, elapsed, nightGlow, state.weather, state.puddleWetness);
     const didFootstep = this.player.update(dt, moveSpeed, maxSpeed, nightGlow);
     this.villagers.update(elapsed, dt);
 
@@ -272,7 +304,7 @@ export class SceneManager {
 
     for (let i = 0; i < this.bedViews.length; i++) {
       const bv = this.bedViews[i];
-      const spinAngle = bv.update(elapsed, dt);
+      const spinAngle = bv.update(elapsed, dt, windMult);
       if (spinAngle >= 0 && emitMist) {
         this.particles.emitSprinklerMist(bv.getSprinklerWorldPos(), spinAngle);
       }
@@ -294,6 +326,7 @@ export class SceneManager {
     window.removeEventListener('resize', this.handleResize);
     this.cameraController.dispose();
     this.terrain.dispose();
+    this.livingWorld.dispose();
     this.skyWeather.dispose();
     this.player.dispose?.();
     this.villagers.dispose?.();

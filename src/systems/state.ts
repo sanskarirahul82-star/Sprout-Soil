@@ -1,7 +1,19 @@
 import { generateDailyContracts, rollDailyMarket } from './economy';
-import type { GameState, GardenBedData, SeasonId, VillagerId } from './types';
+import type { DailyLedger, GameState, GardenBedData, SeasonId, VillagerId } from './types';
 
 export const SAVE_VERSION = 1;
+
+export function createEmptyDailyLedger(year = 1, season: SeasonId = 'spring', day = 1): DailyLedger {
+  return {
+    dayStamp: `Year ${year} · ${seasonLabel(season)} Day ${day}`,
+    coinsEarned: 0,
+    cropsSold: 0,
+    cropsHarvested: 0,
+    fishCaught: 0,
+    bugsCaught: 0,
+    friendshipGained: { mei: 0, barnaby: 0, sora: 0, kiki: 0 },
+  };
+}
 
 export function getBarnabyDiscount(state: GameState): number {
   return Math.min(0.4, state.villagers.barnaby.hearts * 0.04);
@@ -70,10 +82,16 @@ export function createInitialState(): GameState {
     timeOfDay: 0.14, // bright crisp morning
     weather: 'clear',
     weatherTimer: 65,
+    puddleWetness: 0.35, // light morning dew puddles on first start
     wateringCanLevel: 1,
     compost: 2,
     selectedTool: 'smart',
     selectedSeed: 'turnip',
+    heldGiftCropId: null,
+    inventorySort: 'name',
+    campfireBuilt: false,
+    campfireLit: false,
+    shrineVisitedDay: 0,
     greenhouseUnlocked: false,
     beehives: 0,
     beds: createEmptyBeds(),
@@ -115,7 +133,10 @@ export function createInitialState(): GameState {
       contractsCompleted: 0,
       daysPlayed: 1,
       cropsHarvestedById: {},
+      fishCaught: 0,
+      bugsCaught: 0,
     },
+    dailyLedger: createEmptyDailyLedger(1, 'spring', 1),
     settings: {
       musicEnabled: true,
       sfxEnabled: true,
@@ -148,9 +169,30 @@ export function hydrateState(saved: Partial<GameState> | null): GameState {
       ? { x: sp.x, z: sp.z, yaw: sp.yaw }
       : { ...fresh.player! };
 
+  const rawLedger = saved.dailyLedger;
+  const mergedLedger: DailyLedger = {
+    ...createEmptyDailyLedger(saved.year ?? 1, saved.season ?? 'spring', saved.dayInSeason ?? 1),
+    ...(rawLedger ?? {}),
+    friendshipGained: {
+      mei: rawLedger?.friendshipGained?.mei ?? 0,
+      barnaby: rawLedger?.friendshipGained?.barnaby ?? 0,
+      sora: rawLedger?.friendshipGained?.sora ?? 0,
+      kiki: rawLedger?.friendshipGained?.kiki ?? 0,
+    },
+  };
+
   const merged: GameState = {
     ...fresh,
     ...saved,
+    puddleWetness:
+      typeof saved.puddleWetness === 'number' && Number.isFinite(saved.puddleWetness)
+        ? Math.max(0, Math.min(1, saved.puddleWetness))
+        : fresh.puddleWetness,
+    heldGiftCropId: saved.heldGiftCropId ?? null,
+    inventorySort: saved.inventorySort ?? 'name',
+    campfireBuilt: Boolean(saved.campfireBuilt),
+    campfireLit: Boolean(saved.campfireLit),
+    shrineVisitedDay: typeof saved.shrineVisitedDay === 'number' ? saved.shrineVisitedDay : 0,
     beds:
       Array.isArray(saved.beds) && saved.beds.length === 16
         ? saved.beds.map((b, i) => ({
@@ -176,7 +218,13 @@ export function hydrateState(saved: Partial<GameState> | null): GameState {
     storyFlags: { ...(saved.storyFlags ?? {}) },
     letters: Array.isArray(saved.letters) ? saved.letters : fresh.letters,
     cosmetics: { ...fresh.cosmetics, ...(saved.cosmetics ?? {}) },
-    stats: { ...fresh.stats, ...(saved.stats ?? {}) },
+    stats: {
+      ...fresh.stats,
+      ...(saved.stats ?? {}),
+      fishCaught: saved.stats?.fishCaught ?? 0,
+      bugsCaught: saved.stats?.bugsCaught ?? 0,
+    },
+    dailyLedger: mergedLedger,
     settings: { ...fresh.settings, ...(saved.settings ?? {}) },
     market: saved.market && Object.keys(saved.market).length > 0 ? saved.market : fresh.market,
     contracts: Array.isArray(saved.contracts) && saved.contracts.length > 0 ? saved.contracts : fresh.contracts,
@@ -188,8 +236,13 @@ export function hydrateState(saved: Partial<GameState> | null): GameState {
 export function addVillagerXp(state: GameState, id: VillagerId, amount: number): boolean {
   const v = state.villagers[id];
   const prevHearts = v.hearts;
+  const prevXp = v.xp;
   v.xp = Math.min(1000, Math.max(100, v.xp + amount));
   v.hearts = Math.min(10, Math.max(1, Math.floor(v.xp / 100)));
+  const gained = Math.max(0, v.xp - prevXp);
+  if (gained > 0 && state.dailyLedger) {
+    state.dailyLedger.friendshipGained[id] = (state.dailyLedger.friendshipGained[id] ?? 0) + gained;
+  }
   return v.hearts > prevHearts;
 }
 

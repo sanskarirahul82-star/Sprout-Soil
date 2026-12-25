@@ -1,12 +1,32 @@
 export type SeasonId = 'spring' | 'summer' | 'autumn' | 'winter';
 export type TimePhase = 'morning' | 'golden' | 'sunset' | 'night';
-export type WeatherType = 'clear' | 'rain';
+export type WeatherType = 'clear' | 'breezy' | 'drizzle' | 'rain' | 'mist';
 export type VillagerId = 'mei' | 'barnaby' | 'sora' | 'kiki';
 export type VoiceCharacterId = VillagerId | 'rowan';
 export type Expression = 'happy' | 'blush' | 'shy' | 'surprised' | 'warm' | 'thoughtful' | 'proud';
-export type ToolId = 'smart' | 'water' | 'plant' | 'compost' | 'harvest';
+export type ToolId =
+  | 'smart'
+  | 'water'
+  | 'hoe'
+  | 'plant'
+  | 'compost'
+  | 'harvest'
+  | 'fishing_rod'
+  | 'bug_net'
+  | 'gift';
 export type BedState = 'locked' | 'overgrown' | 'untilled' | 'tilled' | 'growing' | 'ready';
 export type ZoneId = 'homestead' | 'market' | 'workshop' | 'heart_tree';
+export type InventorySortMode = 'name' | 'qty' | 'value';
+
+export interface DailyLedger {
+  dayStamp: string;
+  coinsEarned: number;
+  cropsSold: number;
+  cropsHarvested: number;
+  fishCaught: number;
+  bugsCaught: number;
+  friendshipGained: Record<VillagerId, number>;
+}
 
 export interface PlayerState {
   x: number;
@@ -140,6 +160,8 @@ export interface GameStats {
   contractsCompleted: number;
   daysPlayed: number;
   cropsHarvestedById: Record<string, number>;
+  fishCaught?: number;
+  bugsCaught?: number;
 }
 
 export interface GameState {
@@ -155,10 +177,16 @@ export interface GameState {
   timeOfDay: number; // 0..1 (0 = 6am morning, 0.35 = noon, 0.6 = golden hour, 0.78 = sunset, 0.9 = night)
   weather: WeatherType;
   weatherTimer: number;
+  puddleWetness: number; // 0..1 reflective road puddles after rain, drying by noon
   wateringCanLevel: number; // 1..4
   compost: number;
   selectedTool: ToolId;
   selectedSeed: string;
+  heldGiftCropId: string | null;
+  inventorySort: InventorySortMode;
+  campfireBuilt: boolean;
+  campfireLit: boolean;
+  shrineVisitedDay: number;
   greenhouseUnlocked: boolean;
   beehives: number; // 0..2
   beds: GardenBedData[];
@@ -172,6 +200,7 @@ export interface GameState {
   letters: LetterEntry[];
   cosmetics: CosmeticUpgrades;
   stats: GameStats;
+  dailyLedger: DailyLedger;
   settings: GameSettings;
   player?: PlayerState;
 }

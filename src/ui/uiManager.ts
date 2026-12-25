@@ -14,8 +14,22 @@ import {
   getWateringCanCost,
   seasonLabel,
 } from '../systems/state';
-import type { GameState, TimePhase, ToolId, VillagerId } from '../systems/types';
+import type {
+  DailyLedger,
+  GameState,
+  InventorySortMode,
+  TimePhase,
+  ToolId,
+  VillagerId,
+} from '../systems/types';
 import type { InteractTarget } from '../world/interactionSystem';
+import {
+  DELIVERY_PORT_POS,
+  HEART_TREE_INTERACT_POS,
+  MARKET_PLAZA_CENTER,
+  VILLAGER_SPOTS,
+  WORKSHOP_INTERACT_POS,
+} from '../world/worldLayout';
 import { ICONS } from './icons';
 import { FarmingMiniGameController, type MiniGameKind, type MiniGameResult } from './miniGames';
 import { renderPortraitSvg } from './portraits';
@@ -60,6 +74,11 @@ export interface UiActions {
   /** Normalized thumbstick vector: x right (-1..1), y forward/up (-1..1) */
   onMoveInput: (x: number, y: number) => void;
   onInteract: () => void;
+  onJump: () => void;
+  onToggleAutoRun: () => void;
+  onSetAutoRun: (active: boolean) => void;
+  onCycleInventorySort: () => void;
+  onSelectHeldGift: (cropId: string) => void;
   onCompleteMiniGame: (result: MiniGameResult) => void;
   onToggleCompost: () => void;
   onCycleSeed: () => void;
@@ -67,6 +86,17 @@ export interface UiActions {
   onToggleMute: () => void;
   onInspectHeartTree?: () => void;
 }
+
+const RADIAL_TOOLS: Array<{ id: ToolId; label: string; icon: keyof typeof ICONS }> = [
+  { id: 'water', label: 'Can', icon: 'water' },
+  { id: 'hoe', label: 'Hoe', icon: 'hoe' },
+  { id: 'plant', label: 'Seeds', icon: 'seed' },
+  { id: 'fishing_rod', label: 'Rod', icon: 'fish' },
+  { id: 'bug_net', label: 'Net', icon: 'net' },
+  { id: 'gift', label: 'Gift', icon: 'gift' },
+];
+
+type BagCategory = 'seeds' | 'crops' | 'gifts' | 'tools';
 
 interface ToastItem {
   id: number;
@@ -96,7 +126,14 @@ export class UiManager {
   private onTitleScreen = true;
   private sheet: SheetId = 'none';
   private sheetTab = '';
+  private bagCategory: BagCategory = 'seeds';
   private confirmModal: ConfirmModalState | null = null;
+  private ledgerModal: DailyLedger | null = null;
+  private radialOpen = false;
+  private radialHoverTool: ToolId | null = null;
+  private toolHoldTimer: number | null = null;
+  private autoRunEnabled = false;
+  private autoRunHoldTimer: number | null = null;
   private toasts: ToastItem[] = [];
   private toastCounter = 0;
   private otaBannerDismissed = false;
@@ -124,6 +161,7 @@ export class UiManager {
   private lastOtaSig = '';
   private lastFpsText = '';
   private lastFpsVisible = false;
+  private lastCompassKey = '';
   private zoneBannerTimer: number | null = null;
   private isTouchHint = true;
 
@@ -137,6 +175,12 @@ export class UiManager {
   private stickBaseEl!: HTMLDivElement;
   private stickWrapEl!: HTMLDivElement;
   private stickHintEl!: HTMLSpanElement;
+  private autoRunBtnEl!: HTMLButtonElement;
+
+  // Compass markers cached once for allocation-free transform updates
+  private readonly compassBarEl = document.createElement('div');
+  private readonly compassTrackEl = document.createElement('div');
+  private readonly compassEls = new Map<string, HTMLElement>();
 
   // Persistent layer containers
   private readonly titleEl = document.createElement('div');
@@ -145,8 +189,10 @@ export class UiManager {
   private readonly zoneBannerEl = document.createElement('div');
   private readonly controlsEl = document.createElement('div');
   private readonly interactEl = document.createElement('div');
+  private readonly radialEl = document.createElement('div');
   private readonly miniGameEl = document.createElement('div');
   private readonly sheetEl = document.createElement('div');
+  private readonly ledgerEl = document.createElement('div');
   private readonly vnEl = document.createElement('div');
   private readonly toastEl = document.createElement('div');
   private readonly otaEl = document.createElement('div');
@@ -166,6 +212,7 @@ export class UiManager {
     this.rotateHintEl.className = 'rotate-hint';
     this.rotateHintEl.innerHTML = `<span class="icon">${ICONS.recenter}</span><span>Rotate sideways for the best valley view</span>`;
 
+    this.buildCompassBar();
     this.miniGames = new FarmingMiniGameController(this.miniGameEl);
 
     this.buildPersistentThumbstick();
@@ -173,15 +220,18 @@ export class UiManager {
 
     this.root.append(
       this.hudEl,
+      this.compassBarEl,
       this.fpsBadgeEl,
       this.zoneBannerEl,
       this.controlsEl,
+      this.radialEl,
       this.miniGameEl,
       this.toastEl,
       this.otaEl,
       this.vnEl,
       this.titleEl,
       this.sheetEl,
+      this.ledgerEl,
       this.confirmEl,
       this.rotateHintEl
     );
@@ -285,7 +335,7 @@ export class UiManager {
       !e.repeat &&
       !this.lastDialogueActive &&
       this.sheet === 'none' &&
-      (e.code === 'KeyE' || e.code === 'Space')
+      e.code === 'KeyE'
     ) {
       const mgKind = this.getMiniGameForTarget(this.lastState, this.lastInteractTarget);
       if (mgKind && this.lastState && this.lastInteractTarget) {
@@ -310,6 +360,100 @@ export class UiManager {
     this.renderAll(this.lastState, this.lastOta, this.lastInteractTarget, this.lastZoneName);
   }
 
+  private buildCompassBar(): void {
+    this.compassBarEl.className = 'ss-compass-bar hidden';
+    this.compassBarEl.setAttribute('aria-label', 'Compass');
+    const tick = document.createElement('div');
+    tick.className = 'ss-compass-center-tick';
+    this.compassTrackEl.className = 'ss-compass-track';
+    this.compassBarEl.append(tick, this.compassTrackEl);
+
+    const cardinals: Array<{ id: string; label: string; isNorth?: boolean }> = [
+      { id: 'c_n', label: 'N', isNorth: true },
+      { id: 'c_e', label: 'E' },
+      { id: 'c_s', label: 'S' },
+      { id: 'c_w', label: 'W' },
+    ];
+    for (const c of cardinals) {
+      const el = document.createElement('span');
+      el.className = `ss-compass-marker ss-compass-cardinal${c.isNorth ? ' north' : ''}`;
+      el.textContent = c.label;
+      this.compassTrackEl.appendChild(el);
+      this.compassEls.set(c.id, el);
+    }
+
+    const pins: Array<{ id: string; icon: keyof typeof ICONS; cls?: string }> = [
+      { id: 'p_mei', icon: 'heart' },
+      { id: 'p_port', icon: 'anchor' },
+      { id: 'p_market', icon: 'market' },
+      { id: 'p_workshop', icon: 'build' },
+      { id: 'p_quest', icon: 'quest', cls: 'quest' },
+    ];
+    for (const p of pins) {
+      const el = document.createElement('span');
+      el.className = `ss-compass-marker ss-compass-pin${p.cls ? ` ${p.cls}` : ''}`;
+      el.innerHTML = `<span class="icon">${ICONS[p.icon]}</span>`;
+      this.compassTrackEl.appendChild(el);
+      this.compassEls.set(p.id, el);
+    }
+  }
+
+  /** Lightweight dirty-checked compass update using CSS transforms only (zero innerHTML thrashing). */
+  public updateCompass(
+    visible: boolean,
+    playerX: number,
+    playerZ: number,
+    camYaw: number,
+    questTarget?: { x: number; z: number } | null
+  ): void {
+    this.compassBarEl.classList.toggle('hidden', !visible);
+    if (!visible) return;
+
+    const qx = questTarget?.x ?? HEART_TREE_INTERACT_POS.x;
+    const qz = questTarget?.z ?? HEART_TREE_INTERACT_POS.z;
+    const key = `${Math.round(playerX * 2)}|${Math.round(playerZ * 2)}|${Math.round(camYaw * 60)}|${Math.round(qx)}|${Math.round(qz)}`;
+    if (key === this.lastCompassKey) return;
+    this.lastCompassKey = key;
+
+    // Camera forward is (-sin(camYaw), -cos(camYaw)); heading 0 = North (-Z)
+    const heading = Math.atan2(-Math.sin(camYaw), -Math.cos(camYaw));
+    const widthHalf = Math.max(70, this.compassBarEl.clientWidth * 0.48);
+    const fov = Math.PI * 0.9; // half-angle displayed on either side
+
+    const place = (id: string, targetAngle: number): void => {
+      const el = this.compassEls.get(id);
+      if (!el) return;
+      let diff = ((targetAngle - heading + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+      const ratio = diff / fov;
+      if (Math.abs(ratio) > 1.05) {
+        el.style.opacity = '0';
+        return;
+      }
+      el.style.opacity = String(Math.max(0.25, 1 - Math.abs(ratio) * 0.45));
+      el.style.transform = `translate(calc(-50% + ${(ratio * widthHalf).toFixed(1)}px), -50%)`;
+    };
+
+    place('c_n', Math.PI); // (-Z) -> atan2(0, -1) = PI
+    place('c_e', Math.PI / 2); // (+X)
+    place('c_s', 0); // (+Z)
+    place('c_w', -Math.PI / 2); // (-X)
+
+    const dirTo = (tx: number, tz: number) => Math.atan2(tx - playerX, tz - playerZ);
+    place('p_mei', dirTo(VILLAGER_SPOTS.mei.x, VILLAGER_SPOTS.mei.z));
+    place('p_port', dirTo(DELIVERY_PORT_POS.x, DELIVERY_PORT_POS.z));
+    place('p_market', dirTo(MARKET_PLAZA_CENTER.x, MARKET_PLAZA_CENTER.z));
+    place('p_workshop', dirTo(WORKSHOP_INTERACT_POS.x, WORKSHOP_INTERACT_POS.z));
+    place('p_quest', dirTo(qx, qz));
+  }
+
+  public setAutoRunState(active: boolean): void {
+    this.autoRunEnabled = active;
+    if (this.autoRunBtnEl) {
+      this.autoRunBtnEl.classList.toggle('active', active);
+      this.autoRunBtnEl.setAttribute('aria-pressed', active ? 'true' : 'false');
+    }
+  }
+
   private buildPersistentThumbstick(): void {
     this.stickWrapEl = document.createElement('div');
     this.stickWrapEl.className = 'thumbstick-wrap';
@@ -322,11 +466,24 @@ export class UiManager {
     this.stickKnobEl.className = 'thumbstick-knob';
     this.stickBaseEl.appendChild(this.stickKnobEl);
 
+    this.autoRunBtnEl = document.createElement('button');
+    this.autoRunBtnEl.className = 'ss-autorun-btn';
+    this.autoRunBtnEl.title = 'Auto-Run';
+    this.autoRunBtnEl.setAttribute('aria-label', 'Toggle auto-run');
+    this.autoRunBtnEl.innerHTML = `<span class="icon">${ICONS.lock}</span>`;
+    this.autoRunBtnEl.addEventListener('pointerdown', (e) => e.stopPropagation());
+    this.autoRunBtnEl.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      this.actions.onSoundClick();
+      this.actions.onToggleAutoRun();
+    });
+
     this.stickHintEl = document.createElement('span');
     this.stickHintEl.className = 'control-hint-pill';
-    this.stickHintEl.textContent = 'WASD · Shift';
+    this.stickHintEl.textContent = 'WASD · Shift · Space';
 
-    this.stickWrapEl.append(this.stickBaseEl, this.stickHintEl);
+    this.stickWrapEl.append(this.stickBaseEl, this.autoRunBtnEl, this.stickHintEl);
 
     this.stickBaseEl.addEventListener('pointerdown', (e) => {
       if (this.activePointerId !== null) return;
@@ -359,6 +516,13 @@ export class UiManager {
     this.stickBaseEl.addEventListener('pointercancel', onEnd);
   }
 
+  private clearAutoRunHold(): void {
+    if (this.autoRunHoldTimer !== null) {
+      window.clearTimeout(this.autoRunHoldTimer);
+      this.autoRunHoldTimer = null;
+    }
+  }
+
   private updateJoystickFromPointer(clientX: number, clientY: number): void {
     const dx = clientX - this.stickOriginX;
     const dy = clientY - this.stickOriginY;
@@ -374,15 +538,34 @@ export class UiManager {
 
     const rawMag = clampedDist / maxR;
     if (rawMag < this.stickDeadzone) {
+      this.clearAutoRunHold();
       this.actions.onMoveInput(0, 0);
       return;
     }
 
     const scaled = (rawMag - this.stickDeadzone) / (1 - this.stickDeadzone);
-    this.actions.onMoveInput(nx * scaled, -ny * scaled);
+    const outX = nx * scaled;
+    const outY = -ny * scaled;
+    // Pulling stick backward cancels auto-run immediately
+    if (this.autoRunEnabled && outY < -0.25) {
+      this.actions.onSetAutoRun(false);
+    }
+    // Holding stick all the way forward locks auto-run after 0.65s!
+    if (!this.autoRunEnabled && outY > 0.9 && Math.abs(outX) < 0.35) {
+      if (this.autoRunHoldTimer === null) {
+        this.autoRunHoldTimer = window.setTimeout(() => {
+          this.autoRunHoldTimer = null;
+          this.actions.onSetAutoRun(true);
+        }, 650);
+      }
+    } else {
+      this.clearAutoRunHold();
+    }
+    this.actions.onMoveInput(outX, outY);
   }
 
   private releaseJoystick(): void {
+    this.clearAutoRunHold();
     if (this.activePointerId !== null) {
       try {
         if (this.stickBaseEl.hasPointerCapture(this.activePointerId)) {
@@ -400,7 +583,7 @@ export class UiManager {
 
   public setActiveControlHint(isTouch: boolean): void {
     this.isTouchHint = isTouch;
-    this.stickHintEl.textContent = isTouch ? 'Drag to move' : 'WASD · Shift';
+    this.stickHintEl.textContent = isTouch ? 'Drag · Hold ↑ Run' : 'WASD · Shift · Space';
   }
 
   public showZoneBanner(name: string): void {
@@ -466,8 +649,64 @@ export class UiManager {
       this.sheet !== 'none' ||
       this.activeMiniGame !== null ||
       this.miniGames.isActive() ||
-      this.confirmModal !== null
+      this.confirmModal !== null ||
+      this.ledgerModal !== null ||
+      this.radialOpen
     );
+  }
+
+  public showDayLedger(ledger: DailyLedger): void {
+    this.releaseJoystick();
+    this.actions.onSetAutoRun(false);
+    this.ledgerModal = ledger;
+    this.renderLedgerModal();
+  }
+
+  private renderLedgerModal(): void {
+    if (!this.ledgerModal) {
+      this.ledgerEl.innerHTML = '';
+      return;
+    }
+    const l = this.ledgerModal;
+    const friends = (['mei', 'barnaby', 'sora', 'kiki'] as VillagerId[]).filter(
+      (id) => (l.friendshipGained[id] ?? 0) > 0
+    );
+    this.ledgerEl.innerHTML = `
+      <div class="ss-ledger-backdrop" id="ss-ledger-backdrop">
+        <div class="ss-ledger-card" role="dialog" aria-modal="true" aria-label="End of Day Summary">
+          <h2 class="ss-ledger-title">
+            <span>Day Summary Ledger</span>
+            <span class="mini-tag">${escapeHtml(l.dayStamp)}</span>
+          </h2>
+          <div class="ss-ledger-grid">
+            <div class="ss-ledger-row"><span>Coins Earned</span><span class="ss-ledger-val">+${l.coinsEarned.toLocaleString()}c</span></div>
+            <div class="ss-ledger-row"><span>Crops Sold</span><span class="ss-ledger-val">${l.cropsSold}</span></div>
+            <div class="ss-ledger-row"><span>Crops Harvested</span><span class="ss-ledger-val">${l.cropsHarvested}</span></div>
+            <div class="ss-ledger-row"><span>Fish &amp; Bugs</span><span class="ss-ledger-val">${l.fishCaught} / ${l.bugsCaught}</span></div>
+          </div>
+          ${
+            friends.length > 0
+              ? `<div class="card-sub" style="font-weight:800;margin-bottom:4px">Friendship Gained</div>
+                 <div class="ss-ledger-friends">
+                   ${friends
+                     .map(
+                       (vid) =>
+                         `<span class="ss-ledger-friend-chip">${VILLAGERS[vid].name} +${l.friendshipGained[vid]} XP</span>`
+                     )
+                     .join('')}
+                 </div>`
+              : `<div class="card-sub" style="margin-bottom:12px">A peaceful day tending Cloverhollow Valley.</div>`
+          }
+          <button class="btn btn-sage" id="btn-ledger-continue" style="width:100%;min-height:46px;font-size:0.95rem">Start New Day</button>
+        </div>
+      </div>
+    `;
+    this.ledgerEl.querySelector('#btn-ledger-continue')?.addEventListener('click', () => {
+      this.actions.onSoundClick();
+      this.ledgerModal = null;
+      this.renderLedgerModal();
+      this.rerenderCurrent();
+    });
   }
 
   public setFps(fps: number, visible: boolean): void {
@@ -818,23 +1057,35 @@ export class UiManager {
     const phase = getLocalTimePhase(state.timeOfDay);
     const clockText = formatCozyTime(state.timeOfDay);
     const weatherIcon =
-      state.weather === 'rain'
+      state.weather === 'rain' || state.weather === 'drizzle'
         ? ICONS.rain
-        : phase === 'night'
-          ? ICONS.moon
-          : phase === 'sunset'
-            ? ICONS.sunset
-            : ICONS.sun;
+        : state.weather === 'breezy'
+          ? ICONS.wind
+          : state.weather === 'mist'
+            ? ICONS.mist
+            : state.season === 'winter' && phase !== 'night'
+              ? ICONS.snow
+              : phase === 'night'
+                ? ICONS.moon
+                : phase === 'sunset'
+                  ? ICONS.sunset
+                  : ICONS.sun;
     const weatherLabel =
       state.weather === 'rain'
-        ? 'Rain'
-        : phase === 'night'
-          ? 'Night'
-          : phase === 'sunset'
-            ? 'Dusk'
-            : phase === 'golden'
-              ? 'Golden'
-              : 'Sunny';
+        ? 'Storm'
+        : state.weather === 'drizzle'
+          ? 'Drizzle'
+          : state.weather === 'breezy'
+            ? 'Breezy'
+            : state.weather === 'mist'
+              ? 'Mist'
+              : phase === 'night'
+                ? 'Night'
+                : phase === 'sunset'
+                  ? 'Dusk'
+                  : phase === 'golden'
+                    ? 'Golden'
+                    : 'Sunny';
 
     const unreadLetters = state.letters.filter((l) => !l.read || (l.reward && !l.rewardClaimed)).length;
     const prestige = getPrestigeProgress(state);
@@ -937,6 +1188,83 @@ export class UiManager {
     });
   }
 
+  private openRadialWheel(): void {
+    if (this.radialOpen) return;
+    this.radialOpen = true;
+    this.radialHoverTool = this.lastState?.selectedTool ?? null;
+    this.releaseJoystick();
+    this.renderRadialWheel();
+  }
+
+  private closeRadialWheel(equipTool?: ToolId): void {
+    if (this.toolHoldTimer !== null) {
+      window.clearTimeout(this.toolHoldTimer);
+      this.toolHoldTimer = null;
+    }
+    const chosen = equipTool ?? this.radialHoverTool;
+    this.radialOpen = false;
+    this.radialHoverTool = null;
+    this.radialEl.innerHTML = '';
+    if (chosen) {
+      this.actions.selectTool(chosen);
+    }
+    this.rerenderCurrent();
+  }
+
+  private renderRadialWheel(): void {
+    if (!this.radialOpen) {
+      this.radialEl.innerHTML = '';
+      return;
+    }
+    const radius = 88;
+    const activeTool = this.lastState?.selectedTool ?? 'smart';
+    const slicesHtml = RADIAL_TOOLS.map((tool, i) => {
+      const ang = (i / RADIAL_TOOLS.length) * Math.PI * 2 - Math.PI / 2;
+      const rx = Math.round(Math.cos(ang) * radius);
+      const ry = Math.round(Math.sin(ang) * radius);
+      const isSelected = activeTool === tool.id || this.radialHoverTool === tool.id;
+      return `
+        <button
+          class="ss-radial-slice ${isSelected ? 'active' : ''}"
+          data-radial-tool="${tool.id}"
+          style="--rx:${rx}px;--ry:${ry}px"
+          aria-label="${tool.label}"
+        >
+          <span class="icon">${ICONS[tool.icon]}</span>
+          <span>${tool.label}</span>
+        </button>
+      `;
+    }).join('');
+
+    const centerMeta = RADIAL_TOOLS.find((t) => t.id === (this.radialHoverTool ?? activeTool));
+    this.radialEl.innerHTML = `
+      <div class="ss-radial-backdrop" id="ss-radial-backdrop">
+        <div class="ss-radial-wheel" role="menu" aria-label="Quick-Equip Tool Wheel">
+          <div class="ss-radial-center">
+            <span>${centerMeta ? centerMeta.label : 'Tools'}</span>
+          </div>
+          ${slicesHtml}
+        </div>
+      </div>
+    `;
+
+    this.radialEl.querySelector('#ss-radial-backdrop')?.addEventListener('click', (e) => {
+      if (e.target === e.currentTarget) {
+        this.closeRadialWheel(undefined);
+      }
+    });
+    this.radialEl.querySelectorAll<HTMLButtonElement>('[data-radial-tool]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.actions.onSoundClick();
+        this.closeRadialWheel(btn.dataset.radialTool as ToolId);
+      });
+      btn.addEventListener('pointerenter', () => {
+        this.radialHoverTool = btn.dataset.radialTool as ToolId;
+      });
+    });
+  }
+
   private renderControls(
     state: GameState,
     visible: boolean,
@@ -960,6 +1288,10 @@ export class UiManager {
     const compostActive = state.selectedTool === 'compost';
     const mgKind = this.getMiniGameForTarget(state, interactTarget);
 
+    const activeToolMeta =
+      RADIAL_TOOLS.find((t) => t.id === state.selectedTool) ??
+      ({ id: 'smart', label: 'Tools', icon: 'smart' } as const);
+
     const sig = [
       interactTarget?.id ?? 'none',
       interactTarget?.label ?? '',
@@ -968,6 +1300,7 @@ export class UiManager {
       interactTarget?.highlight ?? 'default',
       interactTarget?.badge ? '1' : '0',
       mgKind ?? '',
+      state.selectedTool,
       showSeedChip ? `${state.selectedSeed}:${seedCount}` : '',
       showCompostChip ? `${state.compost}:${compostActive ? 1 : 0}` : '',
       this.isTouchHint ? 't' : 'k',
@@ -997,7 +1330,7 @@ export class UiManager {
           ? `<div class="interact-prompt-pill">${escapeHtml(interactTarget.prompt)}${mgKind ? ' · Play' : ''}</div>`
           : ''
       }
-      <div class="interact-row">
+      <div class="interact-row" style="gap:8px;align-items:flex-end">
         ${
           showSeedChip || showCompostChip
             ? `<div class="bed-quick-chips">
@@ -1020,6 +1353,14 @@ export class UiManager {
               </div>`
             : ''
         }
+        <button class="ss-action-btn tool" id="btn-tool-wheel" title="Hold for tool wheel" aria-label="Equip tool: ${activeToolMeta.label}">
+          <span class="icon">${ICONS[activeToolMeta.icon]}</span>
+          <span class="ss-action-btn-lbl">${activeToolMeta.label}</span>
+        </button>
+        <button class="ss-action-btn jump" id="btn-jump" title="Jump (Space)" aria-label="Jump">
+          <span class="icon">${ICONS.jump}</span>
+          <span class="ss-action-btn-lbl">Jump</span>
+        </button>
         <button
           class="interact-btn ${interactTarget ? `active ${toneClass}` : ''}"
           id="btn-interact"
@@ -1042,6 +1383,41 @@ export class UiManager {
         return;
       }
       this.actions.onInteract();
+    });
+    this.interactEl.querySelector('#btn-jump')?.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      this.actions.onJump();
+    });
+    const toolBtn = this.interactEl.querySelector('#btn-tool-wheel');
+    let openedByHold = false;
+    toolBtn?.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      openedByHold = false;
+      if (this.toolHoldTimer !== null) window.clearTimeout(this.toolHoldTimer);
+      this.toolHoldTimer = window.setTimeout(() => {
+        openedByHold = true;
+        this.toolHoldTimer = null;
+        this.actions.onSoundClick();
+        this.openRadialWheel();
+      }, 220);
+    });
+    toolBtn?.addEventListener('pointerup', (e) => {
+      e.stopPropagation();
+      if (this.toolHoldTimer !== null) {
+        window.clearTimeout(this.toolHoldTimer);
+        this.toolHoldTimer = null;
+      }
+      if (!openedByHold) {
+        this.actions.onSoundClick();
+        this.openRadialWheel();
+      }
+    });
+    toolBtn?.addEventListener('pointercancel', () => {
+      if (this.toolHoldTimer !== null) {
+        window.clearTimeout(this.toolHoldTimer);
+        this.toolHoldTimer = null;
+      }
     });
     this.interactEl.querySelector('#btn-seed-cycle')?.addEventListener('click', () => {
       this.actions.onSoundClick();
@@ -1491,12 +1867,149 @@ export class UiManager {
 
       tabsHtml = `
         <button class="sheet-tab ${tab === 'neighbors' ? 'active' : ''}" data-tab="neighbors">Neighbors</button>
+        <button class="sheet-tab ${tab === 'bag' ? 'active' : ''}" data-tab="bag">Bag</button>
         <button class="sheet-tab ${tab === 'letters' ? 'active' : ''}" data-tab="letters">Mailbox${unreadCount > 0 ? ` (${unreadCount})` : ''}</button>
         <button class="sheet-tab ${tab === 'almanac' ? 'active' : ''}" data-tab="almanac">Hybrids</button>
         <button class="sheet-tab ${tab === 'season' ? 'active' : ''}" data-tab="season">Year ${state.year}${prog.ready ? ' !' : ''}</button>
       `;
 
-      if (tab === 'neighbors') {
+      if (tab === 'bag') {
+        const sortLabel: Record<InventorySortMode, string> = {
+          name: 'Sort: Name',
+          qty: 'Sort: Stack',
+          value: 'Sort: Value',
+        };
+        const cat = this.bagCategory;
+        const sortFn = <T extends { name: string; qty: number; value: number }>(arr: T[]): T[] => {
+          return arr.sort((a, b) => {
+            if (state.inventorySort === 'qty') return b.qty - a.qty || a.name.localeCompare(b.name);
+            if (state.inventorySort === 'value') return b.value - a.value || a.name.localeCompare(b.name);
+            return a.name.localeCompare(b.name);
+          });
+        };
+
+        let itemsHtml = '';
+        if (cat === 'seeds') {
+          const seeds = sortFn(
+            CROP_LIST.filter((c) => (state.seeds[c.id] ?? 0) > 0).map((c) => ({
+              id: c.id,
+              name: c.name,
+              qty: state.seeds[c.id] ?? 0,
+              value: getSeedBuyPrice(c.id, state),
+              color: c.primaryColor,
+            }))
+          );
+          itemsHtml =
+            seeds.length === 0
+              ? `<div class="card"><div class="card-sub">No seeds packed yet. Visit Sora's Stall in Oakhaven Market Square!</div></div>`
+              : `<div class="sheet-grid">${seeds
+                  .map(
+                    (s) => `
+                <div class="card">
+                  <div class="card-left">
+                    <div class="crop-swatch" style="background:${s.color}">×${s.qty}</div>
+                    <div class="card-info">
+                      <div class="card-title">${escapeHtml(s.name)} Seed</div>
+                      <div class="card-sub">Stack: ${s.qty} · ${s.value}c</div>
+                    </div>
+                  </div>
+                  <button class="btn ${state.selectedSeed === s.id ? 'btn-gold' : 'btn-sage'}" data-bag-seed="${s.id}">
+                    ${state.selectedSeed === s.id ? 'Ready' : 'Select'}
+                  </button>
+                </div>`
+                  )
+                  .join('')}</div>`;
+        } else if (cat === 'crops') {
+          const crops = sortFn(
+            CROP_LIST.filter((c) => (state.harvested[c.id] ?? 0) > 0).map((c) => ({
+              id: c.id,
+              name: c.name,
+              qty: state.harvested[c.id] ?? 0,
+              value: getCropSellPrice(c.id, state),
+              color: c.primaryColor,
+            }))
+          );
+          itemsHtml =
+            crops.length === 0
+              ? `<div class="card"><div class="card-sub">Harvest ripe crops to fill your basket!</div></div>`
+              : `<div class="sheet-grid">${crops
+                  .map(
+                    (c) => `
+                <div class="card">
+                  <div class="card-left">
+                    <div class="crop-swatch" style="background:${c.color}">×${c.qty}</div>
+                    <div class="card-info">
+                      <div class="card-title">${escapeHtml(c.name)}</div>
+                      <div class="card-sub">${c.value}c each · ${(c.value * c.qty).toLocaleString()}c stack</div>
+                    </div>
+                  </div>
+                </div>`
+                  )
+                  .join('')}</div>`;
+        } else if (cat === 'gifts') {
+          const gifts = sortFn(
+            CROP_LIST.filter((c) => (state.harvested[c.id] ?? 0) > 0).map((c) => ({
+              id: c.id,
+              name: c.name,
+              qty: state.harvested[c.id] ?? 0,
+              value: getCropSellPrice(c.id, state),
+              color: c.primaryColor,
+              lovedBy: VILLAGER_ORDER.filter((vid) => VILLAGERS[vid].favoriteCrops.includes(c.id))
+                .map((vid) => VILLAGERS[vid].name)
+                .join(', '),
+            }))
+          );
+          itemsHtml =
+            gifts.length === 0
+              ? `<div class="card"><div class="card-sub">Grow crops to wrap as heartfelt village gifts!</div></div>`
+              : `<div class="sheet-grid">${gifts
+                  .map(
+                    (g) => `
+                <div class="card">
+                  <div class="card-left">
+                    <div class="crop-swatch" style="background:${g.color}">×${g.qty}</div>
+                    <div class="card-info">
+                      <div class="card-title">${escapeHtml(g.name)}</div>
+                      <div class="card-sub">${g.lovedBy ? `Loved by ${g.lovedBy}` : 'Nice village gift'}</div>
+                    </div>
+                  </div>
+                  <button class="btn ${state.heldGiftCropId === g.id && state.selectedTool === 'gift' ? 'btn-gold' : 'btn-sage'}" data-bag-gift="${g.id}">
+                    ${state.heldGiftCropId === g.id && state.selectedTool === 'gift' ? 'Held' : 'Hold'}
+                  </button>
+                </div>`
+                  )
+                  .join('')}</div>`;
+        } else {
+          itemsHtml = `<div class="sheet-grid">${RADIAL_TOOLS.map(
+            (t) => `
+              <div class="card">
+                <div class="card-left">
+                  <div class="crop-swatch" style="background:#f3e3c3"><span class="icon">${ICONS[t.icon]}</span></div>
+                  <div class="card-info">
+                    <div class="card-title">${t.label === 'Can' ? `Watering Can (T${state.wateringCanLevel})` : t.label}</div>
+                    <div class="card-sub">Quick-equip via Tool Wheel</div>
+                  </div>
+                </div>
+                <button class="btn ${state.selectedTool === t.id ? 'btn-gold' : 'btn-sage'}" data-bag-tool="${t.id}">
+                  ${state.selectedTool === t.id ? 'Equipped' : 'Equip'}
+                </button>
+              </div>`
+          ).join('')}</div>`;
+        }
+
+        bodyHtml = `
+          <div class="ss-bag-toolbar">
+            <div class="ss-bag-cats">
+              <button class="ss-bag-cat-btn ${cat === 'seeds' ? 'active' : ''}" data-bag-cat="seeds">Seeds</button>
+              <button class="ss-bag-cat-btn ${cat === 'crops' ? 'active' : ''}" data-bag-cat="crops">Crops</button>
+              <button class="ss-bag-cat-btn ${cat === 'gifts' ? 'active' : ''}" data-bag-cat="gifts">Gifts</button>
+              <button class="ss-bag-cat-btn ${cat === 'tools' ? 'active' : ''}" data-bag-cat="tools">Tools</button>
+            </div>
+            <button class="btn btn-soft" id="btn-bag-sort" style="min-height:36px">${sortLabel[state.inventorySort]}</button>
+          </div>
+          ${itemsHtml}
+        `;
+      } else if (tab === 'neighbors') {
         bodyHtml = `<div class="sheet-grid">${VILLAGER_ORDER.map((vid) => {
           const p = VILLAGERS[vid];
           const vs = state.villagers[vid];
@@ -1819,6 +2332,32 @@ export class UiManager {
     });
     this.sheetEl.querySelectorAll<HTMLButtonElement>('[data-claim-letter]').forEach((btn) => {
       btn.addEventListener('click', () => this.actions.claimLetter(btn.dataset.claimLetter!));
+    });
+
+    // Inventory Bag bindings (#95)
+    this.sheetEl.querySelectorAll<HTMLButtonElement>('[data-bag-cat]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.actions.onSoundClick();
+        this.bagCategory = btn.dataset.bagCat as BagCategory;
+        this.lastSheetSig = '';
+        this.renderSheet(state, this.lastOta ?? ota);
+      });
+    });
+    this.sheetEl.querySelector('#btn-bag-sort')?.addEventListener('click', () => {
+      this.actions.onSoundClick();
+      this.actions.onCycleInventorySort();
+    });
+    this.sheetEl.querySelectorAll<HTMLButtonElement>('[data-bag-seed]').forEach((btn) => {
+      btn.addEventListener('click', () => this.actions.selectSeed(btn.dataset.bagSeed!));
+    });
+    this.sheetEl.querySelectorAll<HTMLButtonElement>('[data-bag-gift]').forEach((btn) => {
+      btn.addEventListener('click', () => this.actions.onSelectHeldGift(btn.dataset.bagGift!));
+    });
+    this.sheetEl.querySelectorAll<HTMLButtonElement>('[data-bag-tool]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.actions.onSoundClick();
+        this.actions.selectTool(btn.dataset.bagTool as ToolId);
+      });
     });
 
     // Prestige & cosmetics

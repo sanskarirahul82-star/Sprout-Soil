@@ -1,10 +1,13 @@
 import { getCrop, getSeasonBonus } from '../crops/cropData';
 import { getPrestigeProgress, getGrowthSpeedMultiplier } from './prestige';
-import type { GameState } from './types';
+import { createEmptyDailyLedger } from './state';
+import type { DailyLedger, GameState, WeatherType } from './types';
 
 export interface AutomationEvents {
   rainStarted: boolean;
+  weatherChanged: WeatherType | null;
   newDay: boolean;
+  completedLedger: DailyLedger | null;
   newSeason: boolean;
   cropsBecameReady: number[];
   kikiWatered: number[];
@@ -13,13 +16,15 @@ export interface AutomationEvents {
 }
 
 /**
- * Steps crop growth, soil evaporation, rain auto-watering, copper sprinklers,
- * Kiki's foraging helper perk, and dynamic time/weather progression.
+ * Steps crop growth, soil evaporation, rain/drizzle auto-watering, puddle drying,
+ * copper sprinklers, Kiki's foraging helper perk, and dynamic time/weather progression.
  */
 export function tickSimulation(state: GameState, dt: number): AutomationEvents {
   const ev: AutomationEvents = {
     rainStarted: false,
+    weatherChanged: null,
     newDay: false,
+    completedLedger: null,
     newSeason: false,
     cropsBecameReady: [],
     kikiWatered: [],
@@ -27,7 +32,7 @@ export function tickSimulation(state: GameState, dt: number): AutomationEvents {
     kikiGiftedSeed: null,
   };
 
-  // Time speed multiplier (cozy ~130s per day, relaxed ~200s, brisk ~70s)
+  // Time speed multiplier (cozy ~125s per day, relaxed ~200s, brisk ~68s)
   const dayDuration =
     state.settings.timeSpeed === 'brisk'
       ? 68
@@ -40,6 +45,10 @@ export function tickSimulation(state: GameState, dt: number): AutomationEvents {
     if (state.timeOfDay >= 1) {
       state.timeOfDay -= 1;
       ev.newDay = true;
+      ev.completedLedger = {
+        ...state.dailyLedger,
+        friendshipGained: { ...state.dailyLedger.friendshipGained },
+      };
       state.dayInSeason += 1;
       state.totalDays += 1;
       state.stats.daysPlayed += 1;
@@ -52,34 +61,81 @@ export function tickSimulation(state: GameState, dt: number): AutomationEvents {
         ev.newSeason = true;
       }
 
-      // Reset daily villager interactions
+      // Reset daily villager interactions & start a fresh ledger for the new day
       (['mei', 'barnaby', 'sora', 'kiki'] as const).forEach((vid) => {
         state.villagers[vid].talkedToday = false;
         state.villagers[vid].giftedToday = false;
       });
+      state.dailyLedger = createEmptyDailyLedger(state.year, state.season, state.dayInSeason);
+
+      // Gentle morning mist chance at dawn
+      if (state.weather !== 'rain' && Math.random() < (state.season === 'autumn' ? 0.45 : 0.3)) {
+        state.weather = 'mist';
+        state.weatherTimer = 28 + Math.random() * 18;
+        ev.weatherChanged = 'mist';
+      }
     }
 
-    // Weather cycling
+    // Dynamic 5-state weather cycling
     state.weatherTimer -= dt;
     if (state.weatherTimer <= 0) {
-      if (state.weather === 'rain') {
-        state.weather = 'clear';
-        state.weatherTimer = 65 + Math.random() * 65;
+      const prevWeather = state.weather;
+      const isMorning = state.timeOfDay < 0.28;
+      if (state.weather === 'rain' || state.weather === 'drizzle') {
+        state.weather = Math.random() < 0.4 ? 'breezy' : 'clear';
+        state.weatherTimer = 50 + Math.random() * 50;
+      } else if (state.weather === 'mist') {
+        state.weather = Math.random() < 0.32 ? 'drizzle' : 'clear';
+        state.weatherTimer = 48 + Math.random() * 38;
       } else {
-        const rainChance = state.season === 'spring' ? 0.42 : state.season === 'autumn' ? 0.34 : 0.24;
-        if (Math.random() < rainChance) {
+        const roll = Math.random();
+        const rainOdds = state.season === 'spring' ? 0.24 : state.season === 'autumn' ? 0.2 : 0.14;
+        const drizzleOdds = state.season === 'spring' ? 0.2 : 0.15;
+        const breezyOdds = 0.24;
+        const mistOdds = isMorning ? 0.2 : 0.05;
+
+        if (roll < rainOdds) {
           state.weather = 'rain';
           state.weatherTimer = 28 + Math.random() * 24;
           ev.rainStarted = true;
+        } else if (roll < rainOdds + drizzleOdds) {
+          state.weather = 'drizzle';
+          state.weatherTimer = 24 + Math.random() * 20;
+          ev.rainStarted = true;
+        } else if (roll < rainOdds + drizzleOdds + breezyOdds) {
+          state.weather = 'breezy';
+          state.weatherTimer = 34 + Math.random() * 26;
+        } else if (roll < rainOdds + drizzleOdds + breezyOdds + mistOdds) {
+          state.weather = 'mist';
+          state.weatherTimer = 26 + Math.random() * 18;
         } else {
-          state.weatherTimer = 42 + Math.random() * 40;
+          state.weather = 'clear';
+          state.weatherTimer = 45 + Math.random() * 38;
         }
       }
+      if (state.weather !== prevWeather) {
+        ev.weatherChanged = state.weather;
+      }
+    }
+
+    // Reflective road puddles accumulate in rain/drizzle and dry smoothly by noon when clear/breezy
+    if (state.weather === 'rain') {
+      state.puddleWetness = Math.min(1, state.puddleWetness + dt * 0.14);
+    } else if (state.weather === 'drizzle') {
+      state.puddleWetness = Math.min(0.85, state.puddleWetness + dt * 0.065);
+    } else if (state.weather === 'mist') {
+      state.puddleWetness = Math.max(0.18, Math.min(0.55, state.puddleWetness));
+    } else {
+      // Dry faster as sun climbs toward noon (0.35+)
+      const noonDryBoost = state.timeOfDay >= 0.3 ? 1.8 : 0.75;
+      const breezyBoost = state.weather === 'breezy' ? 1.35 : 1.0;
+      state.puddleWetness = Math.max(0, state.puddleWetness - dt * 0.022 * noonDryBoost * breezyBoost);
     }
   }
 
   // Update each raised bed
   const isRaining = state.weather === 'rain';
+  const isDrizzling = state.weather === 'drizzle';
   const sprinklerBeds = state.beds.filter((b) => b.hasSprinkler && b.state !== 'locked');
 
   for (const bed of state.beds) {
@@ -90,9 +146,11 @@ export function tickSimulation(state: GameState, dt: number): AutomationEvents {
       continue;
     }
 
-    // Rain naturally waters outdoor plots
+    // Rain & drizzle naturally water outdoor plots
     if (isRaining && !bed.inGreenhouse) {
       bed.moisture = Math.min(1, bed.moisture + dt * 0.25);
+    } else if (isDrizzling && !bed.inGreenhouse) {
+      bed.moisture = Math.min(1, bed.moisture + dt * 0.11);
     }
 
     // Copper Sprinklers keep their own bed and orthogonal neighbors lushly watered!
@@ -101,9 +159,11 @@ export function tickSimulation(state: GameState, dt: number): AutomationEvents {
     );
     if (nearSprinkler) {
       bed.moisture = Math.min(1, bed.moisture + dt * 0.32);
-    } else if (!isRaining) {
-      // Gentle moisture evaporation
-      const dryRate = bed.inGreenhouse ? 0.008 : 0.015;
+    } else if (!isRaining && !isDrizzling) {
+      // Gentle moisture evaporation (slower in mist, slightly faster in breeze)
+      const weatherDryMult =
+        state.weather === 'mist' ? 0.45 : state.weather === 'breezy' ? 1.2 : 1.0;
+      const dryRate = (bed.inGreenhouse ? 0.008 : 0.015) * weatherDryMult;
       bed.moisture = Math.max(0, bed.moisture - dryRate * dt);
     }
 

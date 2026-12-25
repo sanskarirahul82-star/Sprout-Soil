@@ -4,10 +4,18 @@ import { VILLAGERS } from '../story/characters';
 import { getBedUnlockCost } from '../systems/state';
 import type { GameState, VillagerId } from '../systems/types';
 import {
+  CAMPFIRE_POS,
+  DELIVERY_PORT_INTERACT_POS,
   HEART_TREE_INTERACT_POS,
   MAILBOX_POS,
   MARKET_INTERACT_POS,
+  PICNIC_INTERACT_POS,
+  POND_POS,
+  POND_RADIUS,
+  SHRINE_INTERACT_POS,
   SIGNPOSTS,
+  VILLAGE_BENCHES,
+  WATERFALL_INTERACT_POS,
   WORKSHOP_INTERACT_POS,
   getTerrainHeight,
 } from './worldLayout';
@@ -20,7 +28,14 @@ export type InteractKind =
   | 'heart_tree'
   | 'signpost'
   | 'mailbox'
-  | 'shrine';
+  | 'shrine'
+  | 'bench'
+  | 'campfire'
+  | 'delivery_port'
+  | 'fishing'
+  | 'waterfall'
+  | 'picnic'
+  | 'catch_bug';
 
 export interface InteractTarget {
   id: string;
@@ -33,17 +48,24 @@ export interface InteractTarget {
   bedId?: number;
   villagerId?: VillagerId;
   signId?: string;
+  benchId?: string;
   badge?: boolean;
 }
 
 const REACH = {
   bed: 2.2,
-  villager: 2.9,
+  villager: 3.0,
   market: 2.9,
   workshop: 3.0,
   heartTree: 3.4,
   mailbox: 2.6,
   signpost: 2.5,
+  bench: 2.6,
+  campfire: 2.8,
+  deliveryPort: 3.6,
+  shrine: 3.2,
+  waterfall: 3.8,
+  picnic: 3.0,
 } as const;
 
 const HEART_THRESHOLDS = [1, 2, 3, 5];
@@ -74,6 +96,13 @@ export class InteractionSystem {
   private readonly workshopWorldPos: THREE.Vector3;
   private readonly heartTreeWorldPos: THREE.Vector3;
   private readonly mailboxWorldPos: THREE.Vector3;
+  private readonly campfireWorldPos: THREE.Vector3;
+  private readonly deliveryPortWorldPos: THREE.Vector3;
+  private readonly shrineWorldPos: THREE.Vector3;
+  private readonly waterfallWorldPos: THREE.Vector3;
+  private readonly picnicWorldPos: THREE.Vector3;
+  private readonly pondFishWorldPos: THREE.Vector3;
+  private readonly benchWorldPositions: THREE.Vector3[];
   private readonly signWorldPositions: THREE.Vector3[];
   private readonly bestTarget: InteractTarget = {
     id: '',
@@ -109,6 +138,39 @@ export class InteractionSystem {
       MAILBOX_POS.x,
       getTerrainHeight(MAILBOX_POS.x, MAILBOX_POS.z),
       MAILBOX_POS.z
+    );
+    this.campfireWorldPos = new THREE.Vector3(
+      CAMPFIRE_POS.x,
+      getTerrainHeight(CAMPFIRE_POS.x, CAMPFIRE_POS.z),
+      CAMPFIRE_POS.z
+    );
+    this.deliveryPortWorldPos = new THREE.Vector3(
+      DELIVERY_PORT_INTERACT_POS.x,
+      getTerrainHeight(DELIVERY_PORT_INTERACT_POS.x, DELIVERY_PORT_INTERACT_POS.z),
+      DELIVERY_PORT_INTERACT_POS.z
+    );
+    this.shrineWorldPos = new THREE.Vector3(
+      SHRINE_INTERACT_POS.x,
+      getTerrainHeight(SHRINE_INTERACT_POS.x, SHRINE_INTERACT_POS.z),
+      SHRINE_INTERACT_POS.z
+    );
+    this.waterfallWorldPos = new THREE.Vector3(
+      WATERFALL_INTERACT_POS.x,
+      getTerrainHeight(WATERFALL_INTERACT_POS.x, WATERFALL_INTERACT_POS.z),
+      WATERFALL_INTERACT_POS.z
+    );
+    this.picnicWorldPos = new THREE.Vector3(
+      PICNIC_INTERACT_POS.x,
+      getTerrainHeight(PICNIC_INTERACT_POS.x, PICNIC_INTERACT_POS.z),
+      PICNIC_INTERACT_POS.z
+    );
+    this.pondFishWorldPos = new THREE.Vector3(
+      POND_POS.x + POND_RADIUS * 0.65,
+      getTerrainHeight(POND_POS.x + POND_RADIUS * 0.65, POND_POS.z + 2.2),
+      POND_POS.z + 2.2
+    );
+    this.benchWorldPositions = VILLAGE_BENCHES.map(
+      (b) => new THREE.Vector3(b.x, getTerrainHeight(b.x, b.z), b.z)
     );
     this.signWorldPositions = SIGNPOSTS.map(
       (sign) => new THREE.Vector3(sign.x, getTerrainHeight(sign.x, sign.z), sign.z)
@@ -177,8 +239,25 @@ export class InteractionSystem {
     playerYaw: number,
     state: GameState,
     bedPositions: { bedId: number; pos: THREE.Vector3 }[],
-    villagerPositions: { id: VillagerId; pos: THREE.Vector3 }[]
+    villagerPositions: { id: VillagerId; pos: THREE.Vector3 }[],
+    isSitting = false,
+    sittingBenchId: string | null = null
   ): InteractTarget | null {
+    if (isSitting && sittingBenchId) {
+      const idx = VILLAGE_BENCHES.findIndex((b) => b.id === sittingBenchId);
+      const pos = idx >= 0 ? this.benchWorldPositions[idx] : playerPos;
+      this.bestTarget.id = `stand_${sittingBenchId}`;
+      this.bestTarget.kind = 'bench';
+      this.bestTarget.label = 'Stand';
+      this.bestTarget.prompt = 'Stand Up';
+      this.bestTarget.icon = 'bench';
+      this.bestTarget.worldPos.copy(pos);
+      this.bestTarget.highlight = 'default';
+      this.bestTarget.badge = false;
+      this.bestTarget.benchId = sittingBenchId;
+      return this.bestTarget;
+    }
+
     // Character local forward is +Z => world forward is (sin(yaw), cos(yaw))
     const fwdX = Math.sin(playerYaw);
     const fwdZ = Math.cos(playerYaw);
@@ -200,7 +279,8 @@ export class InteractionSystem {
       badge = false,
       bedId?: number,
       villagerId?: VillagerId,
-      signId?: string
+      signId?: string,
+      benchId?: string
     ): void => {
       const dx = worldPos.x - playerPos.x;
       const dz = worldPos.z - playerPos.z;
@@ -223,6 +303,7 @@ export class InteractionSystem {
         out.bedId = bedId;
         out.villagerId = villagerId;
         out.signId = signId;
+        out.benchId = benchId;
       }
     };
 
@@ -234,6 +315,7 @@ export class InteractionSystem {
     const selectedCrop = getCrop(state.selectedSeed);
     const selectedSeedCount = state.seeds[state.selectedSeed] ?? 0;
     const compostSelected = state.selectedTool === 'compost';
+    const hoeSelected = state.selectedTool === 'hoe';
 
     for (let i = 0; i < bedPositions.length; i++) {
       const entry = bedPositions[i];
@@ -256,11 +338,11 @@ export class InteractionSystem {
       if (bed.state === 'overgrown') {
         label = 'Clear';
         prompt = 'Clear Weeds';
-        icon = 'smart';
+        icon = hoeSelected ? 'hoe' : 'weed';
       } else if (bed.state === 'untilled') {
         label = 'Till';
         prompt = 'Till Soil';
-        icon = 'smart';
+        icon = 'hoe';
       } else if (bed.state === 'tilled') {
         if (compostSelected && state.compost > 0 && bed.fertility < 0.9) {
           label = 'Compost';
@@ -318,25 +400,28 @@ export class InteractionSystem {
       );
     }
 
-    // 2. Villagers
+    // 2. Villagers (Talk or Gift when holding Gift tool!)
+    const holdingGift = state.selectedTool === 'gift';
+    const hasGiftStock = Object.values(state.harvested).some((q) => q > 0);
     for (let i = 0; i < villagerPositions.length; i++) {
       const v = villagerPositions[i];
       const profile = VILLAGERS[v.id];
       const vs = state.villagers[v.id];
+      const canGiftNow = holdingGift && !vs.giftedToday && hasGiftStock;
       const chapterReady =
         vs.chapter < HEART_THRESHOLDS.length &&
         vs.hearts >= (HEART_THRESHOLDS[vs.chapter] ?? 1);
-      const hasBadge = chapterReady || !vs.talkedToday;
+      const hasBadge = canGiftNow || chapterReady || !vs.talkedToday;
 
       considerRaw(
         `villager_${v.id}`,
         'villager',
-        'Talk',
-        profile.name,
-        'heart',
+        canGiftNow ? 'Gift' : 'Talk',
+        canGiftNow ? `Gift ${profile.name}` : `Talk to ${profile.name}`,
+        canGiftNow ? 'gift' : 'heart',
         v.pos,
         REACH.villager,
-        'story',
+        canGiftNow ? 'gold' : 'story',
         hasBadge ? 0.2 : 0.06,
         hasBadge,
         undefined,
@@ -386,7 +471,7 @@ export class InteractionSystem {
       'heart_tree',
       'Inspect',
       'Ancient Heart-Tree',
-      'smart',
+      'tree',
       this.heartTreeWorldPos,
       REACH.heartTree,
       'story',
@@ -413,7 +498,133 @@ export class InteractionSystem {
       unreadCount > 0
     );
 
-    // 7. Wooden Signposts
+    // 7. Buildable Homestead Campfire
+    considerRaw(
+      'homestead_campfire',
+      'campfire',
+      state.campfireBuilt ? (state.campfireLit ? 'Warm' : 'Light') : 'Build',
+      state.campfireBuilt
+        ? state.campfireLit
+          ? 'Warm by Campfire'
+          : 'Light Campfire'
+        : 'Build Campfire (30c)',
+      'fire',
+      this.campfireWorldPos,
+      REACH.campfire,
+      state.campfireBuilt ? (state.campfireLit ? 'gold' : 'default') : 'locked',
+      0.04,
+      !state.campfireBuilt && state.coins >= 30
+    );
+
+    // 8. Delivery Port Pier (Deliver Crates / Fish)
+    const holdingRod = state.selectedTool === 'fishing_rod';
+    considerRaw(
+      'delivery_port',
+      holdingRod ? 'fishing' : 'delivery_port',
+      holdingRod ? 'Fish' : 'Deliver',
+      holdingRod ? 'Fish at Pier' : 'Deliver Crates',
+      holdingRod ? 'fish' : 'anchor',
+      this.deliveryPortWorldPos,
+      REACH.deliveryPort,
+      contractReady && !holdingRod ? 'gold' : 'default',
+      contractReady ? 0.22 : 0.08,
+      contractReady && !holdingRod
+    );
+
+    // 9. Pond Fishing Spot (always works with Fishing Rod, or gentle prompt at pond rim)
+    const distPond = Math.hypot(playerPos.x - POND_POS.x, playerPos.z - POND_POS.z);
+    if (distPond <= POND_RADIUS + 2.8 && distPond >= POND_RADIUS - 0.6) {
+      considerRaw(
+        'pond_fishing',
+        'fishing',
+        'Fish',
+        'Fish in Pond',
+        'fish',
+        this.pondFishWorldPos,
+        9.0,
+        holdingRod ? 'story' : 'default',
+        holdingRod ? 0.25 : 0.04
+      );
+    }
+
+    // 10. Abandoned Stone Shrine
+    const shrineReady = state.shrineVisitedDay < state.totalDays;
+    considerRaw(
+      'stone_shrine',
+      'shrine',
+      'Shrine',
+      shrineReady ? 'Inspect Shrine' : 'Quiet Stone Shrine',
+      'spark',
+      this.shrineWorldPos,
+      REACH.shrine,
+      shrineReady ? 'story' : 'default',
+      shrineReady ? 0.14 : 0.04,
+      shrineReady
+    );
+
+    // 11. Waterfall Overlook
+    considerRaw(
+      'waterfall_overlook',
+      'waterfall',
+      holdingRod ? 'Fish' : 'View',
+      holdingRod ? 'Fish Waterfall Pool' : 'Waterfall Overlook',
+      holdingRod ? 'fish' : 'water',
+      this.waterfallWorldPos,
+      REACH.waterfall,
+      'story',
+      0.06
+    );
+
+    // 12. Cliffside Picnic Spot
+    considerRaw(
+      'cliffside_picnic',
+      'picnic',
+      'Picnic',
+      'Rest at Picnic',
+      'heart',
+      this.picnicWorldPos,
+      REACH.picnic,
+      'story',
+      0.06
+    );
+
+    // 13. Sittable Village Benches
+    for (let i = 0; i < VILLAGE_BENCHES.length; i++) {
+      const b = VILLAGE_BENCHES[i];
+      considerRaw(
+        b.id,
+        'bench',
+        'Sit',
+        'Sit on Bench',
+        'bench',
+        this.benchWorldPositions[i],
+        REACH.bench,
+        'default',
+        0.02,
+        false,
+        undefined,
+        undefined,
+        undefined,
+        b.id
+      );
+    }
+
+    // 14. Bug Net catch prompt when roaming outdoors with Bug Net equipped
+    if (state.selectedTool === 'bug_net' && !hasBest && state.weather !== 'rain') {
+      considerRaw(
+        'bug_net_sweep',
+        'catch_bug',
+        'Catch',
+        'Catch Butterfly',
+        'net',
+        playerPos,
+        0.5,
+        'story',
+        -0.5
+      );
+    }
+
+    // 15. Wooden Signposts
     for (let i = 0; i < SIGNPOSTS.length; i++) {
       const sign = SIGNPOSTS[i];
       considerRaw(
@@ -421,7 +632,7 @@ export class InteractionSystem {
         'signpost',
         'Read',
         sign.title,
-        'season',
+        'sign',
         this.signWorldPositions[i],
         REACH.signpost,
         'default',
