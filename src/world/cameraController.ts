@@ -118,9 +118,9 @@ export class CameraController {
     this.titleMode = active;
     if (active) {
       this.isFocused = false;
-      this.desiredTarget.set(0, 1.9, -5.5);
-      this.desiredPitch = 0.36;
-      this.desiredDist = 17.5;
+      this.desiredTarget.set(1.2, 2.2, -5.5);
+      this.desiredPitch = 0.34;
+      this.desiredDist = 21.5;
     } else {
       this.resetBehindPlayer();
     }
@@ -286,9 +286,20 @@ export class CameraController {
   };
 
   private getPinchDistance(): number {
-    const pts = Array.from(this.pointers.values());
-    if (pts.length < 2) return 0;
-    return Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+    if (this.pointers.size < 2) return 0;
+    let firstX = 0;
+    let firstY = 0;
+    let count = 0;
+    for (const pt of this.pointers.values()) {
+      if (count === 0) {
+        firstX = pt.x;
+        firstY = pt.y;
+        count = 1;
+      } else {
+        return Math.hypot(firstX - pt.x, firstY - pt.y);
+      }
+    }
+    return 0;
   }
 
   private computeSafeDistance(rawDist: number): number {

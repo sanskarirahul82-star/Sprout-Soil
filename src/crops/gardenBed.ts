@@ -46,24 +46,24 @@ function getSharedMats() {
   return sharedMats;
 }
 
+const weedBladeGeo = new THREE.ConeGeometry(0.082, 0.36, 5);
+const weedPebbleGeo = new THREE.DodecahedronGeometry(0.085, 0);
+
 function buildWeedClump(): THREE.Group {
   const mats = getSharedMats();
   const g = new THREE.Group();
-  const bladeGeo = new THREE.ConeGeometry(0.082, 0.36, 5);
-  for (let i = 0; i < 14; i++) {
-    const a = (i / 14) * Math.PI * 2 + Math.random() * 0.4;
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2 + Math.random() * 0.4;
     const r = 0.08 + Math.random() * 0.54;
-    const blade = new THREE.Mesh(bladeGeo, i % 2 === 0 ? mats.weedMatA : mats.weedMatB);
+    const blade = new THREE.Mesh(weedBladeGeo, i % 2 === 0 ? mats.weedMatA : mats.weedMatB);
     blade.position.set(Math.cos(a) * r, 0.14, Math.sin(a) * r);
     blade.rotation.z = (Math.random() - 0.5) * 0.75;
     blade.rotation.x = (Math.random() - 0.5) * 0.75;
     blade.scale.setScalar(0.8 + Math.random() * 0.6);
-    blade.castShadow = true;
     g.add(blade);
   }
-  const pebbleGeo = new THREE.DodecahedronGeometry(0.085, 0);
   for (let i = 0; i < 3; i++) {
-    const p = new THREE.Mesh(pebbleGeo, mats.stoneMat);
+    const p = new THREE.Mesh(weedPebbleGeo, mats.stoneMat);
     p.position.set((i - 1) * 0.32, 0.05, i === 1 ? -0.22 : 0.24);
     p.scale.set(1.2, 0.7, 1.0);
     g.add(p);
@@ -121,6 +121,8 @@ export class GardenBedView {
   private hasSprinkler = false;
   private isSoilWet = false;
   private crossSparkTimer = 0;
+  private readonly worldCenterOut = new THREE.Vector3();
+  private readonly sprinklerPosOut = new THREE.Vector3();
 
   constructor(data: GardenBedData, position: THREE.Vector3) {
     const mats = getSharedMats();
@@ -353,15 +355,13 @@ export class GardenBedView {
   }
 
   public getWorldCenter(): THREE.Vector3 {
-    const out = new THREE.Vector3();
-    this.group.getWorldPosition(out);
-    return out;
+    this.group.getWorldPosition(this.worldCenterOut);
+    return this.worldCenterOut;
   }
 
   public getSprinklerWorldPos(): THREE.Vector3 {
-    const out = new THREE.Vector3();
-    this.sprinklerGroup.getWorldPosition(out);
-    return out;
+    this.sprinklerGroup.getWorldPosition(this.sprinklerPosOut);
+    return this.sprinklerPosOut;
   }
 
   public update(elapsed: number, dt: number): number {

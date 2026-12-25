@@ -70,11 +70,49 @@ export class InteractionSystem {
   private readonly skirtMat: THREE.MeshBasicMaterial;
   private readonly petalMat: THREE.MeshBasicMaterial;
 
+  private readonly marketWorldPos: THREE.Vector3;
+  private readonly workshopWorldPos: THREE.Vector3;
+  private readonly heartTreeWorldPos: THREE.Vector3;
+  private readonly mailboxWorldPos: THREE.Vector3;
+  private readonly signWorldPositions: THREE.Vector3[];
+  private readonly bestTarget: InteractTarget = {
+    id: '',
+    kind: 'bed',
+    label: '',
+    prompt: '',
+    icon: 'smart',
+    worldPos: new THREE.Vector3(),
+  };
+
   private elapsed = 0;
 
   constructor() {
     this.indicatorGroup.name = 'interact_indicator';
     this.indicatorGroup.visible = false;
+
+    this.marketWorldPos = new THREE.Vector3(
+      MARKET_INTERACT_POS.x,
+      getTerrainHeight(MARKET_INTERACT_POS.x, MARKET_INTERACT_POS.z),
+      MARKET_INTERACT_POS.z
+    );
+    this.workshopWorldPos = new THREE.Vector3(
+      WORKSHOP_INTERACT_POS.x,
+      getTerrainHeight(WORKSHOP_INTERACT_POS.x, WORKSHOP_INTERACT_POS.z),
+      WORKSHOP_INTERACT_POS.z
+    );
+    this.heartTreeWorldPos = new THREE.Vector3(
+      HEART_TREE_INTERACT_POS.x,
+      getTerrainHeight(HEART_TREE_INTERACT_POS.x, HEART_TREE_INTERACT_POS.z),
+      HEART_TREE_INTERACT_POS.z
+    );
+    this.mailboxWorldPos = new THREE.Vector3(
+      MAILBOX_POS.x,
+      getTerrainHeight(MAILBOX_POS.x, MAILBOX_POS.z),
+      MAILBOX_POS.z
+    );
+    this.signWorldPositions = SIGNPOSTS.map(
+      (sign) => new THREE.Vector3(sign.x, getTerrainHeight(sign.x, sign.z), sign.z)
+    );
 
     this.outerMat = new THREE.MeshBasicMaterial({
       color: HIGHLIGHT_COLORS.default,
@@ -84,7 +122,7 @@ export class InteractionSystem {
       depthWrite: false,
       toneMapped: false,
     });
-    this.outerRing = new THREE.Mesh(new THREE.RingGeometry(0.76, 0.88, 32), this.outerMat);
+    this.outerRing = new THREE.Mesh(new THREE.RingGeometry(0.76, 0.88, 28), this.outerMat);
     this.outerRing.rotation.x = -Math.PI / 2;
     this.outerRing.position.y = 0.06;
     this.indicatorGroup.add(this.outerRing);
@@ -97,7 +135,7 @@ export class InteractionSystem {
       depthWrite: false,
       toneMapped: false,
     });
-    this.innerRing = new THREE.Mesh(new THREE.RingGeometry(0.56, 0.63, 28), this.innerMat);
+    this.innerRing = new THREE.Mesh(new THREE.RingGeometry(0.56, 0.63, 24), this.innerMat);
     this.innerRing.rotation.x = -Math.PI / 2;
     this.innerRing.position.y = 0.05;
     this.indicatorGroup.add(this.innerRing);
@@ -112,7 +150,7 @@ export class InteractionSystem {
       toneMapped: false,
     });
     this.glowSkirt = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.84, 0.8, 0.32, 24, 1, true),
+      new THREE.CylinderGeometry(0.84, 0.8, 0.32, 20, 1, true),
       this.skirtMat
     );
     this.glowSkirt.position.y = 0.2;
@@ -145,45 +183,73 @@ export class InteractionSystem {
     const fwdX = Math.sin(playerYaw);
     const fwdZ = Math.cos(playerYaw);
 
-    let best: InteractTarget | null = null;
+    let hasBest = false;
     let bestScore = Infinity;
+    const out = this.bestTarget;
 
-    const consider = (
-      target: InteractTarget,
+    const considerRaw = (
+      id: string,
+      kind: InteractKind,
+      label: string,
+      prompt: string,
+      icon: string,
+      worldPos: THREE.Vector3,
       maxDist: number,
-      priorityBonus = 0
+      highlight: NonNullable<InteractTarget['highlight']> = 'default',
+      priorityBonus = 0,
+      badge = false,
+      bedId?: number,
+      villagerId?: VillagerId,
+      signId?: string
     ): void => {
-      const dx = target.worldPos.x - playerPos.x;
-      const dz = target.worldPos.z - playerPos.z;
+      const dx = worldPos.x - playerPos.x;
+      const dz = worldPos.z - playerPos.z;
       const dist = Math.hypot(dx, dz);
       if (dist > maxDist) return;
 
-      const facingDot =
-        dist > 0.05 ? (dx / dist) * fwdX + (dz / dist) * fwdZ : 1.0;
-      // Mild forward bias so facing an object picks what sits directly in front of Rowan
+      const facingDot = dist > 0.05 ? (dx / dist) * fwdX + (dz / dist) * fwdZ : 1.0;
       const score = dist - facingDot * 0.48 - priorityBonus;
       if (score < bestScore) {
         bestScore = score;
-        best = target;
+        hasBest = true;
+        out.id = id;
+        out.kind = kind;
+        out.label = label;
+        out.prompt = prompt;
+        out.icon = icon;
+        out.worldPos.copy(worldPos);
+        out.highlight = highlight;
+        out.badge = badge;
+        out.bedId = bedId;
+        out.villagerId = villagerId;
+        out.signId = signId;
       }
     };
 
     // 1. Garden beds
-    const unlockedCount = state.beds.filter((b) => b.state !== 'locked').length;
+    let unlockedCount = 0;
+    for (let i = 0; i < state.beds.length; i++) {
+      if (state.beds[i].state !== 'locked') unlockedCount++;
+    }
     const selectedCrop = getCrop(state.selectedSeed);
     const selectedSeedCount = state.seeds[state.selectedSeed] ?? 0;
     const compostSelected = state.selectedTool === 'compost';
 
-    for (const entry of bedPositions) {
+    for (let i = 0; i < bedPositions.length; i++) {
+      const entry = bedPositions[i];
       const bed = state.beds[entry.bedId];
       if (!bed) continue;
+      const dx = entry.pos.x - playerPos.x;
+      const dz = entry.pos.z - playerPos.z;
+      if (dx * dx + dz * dz > REACH.bed * REACH.bed) continue;
+
       const crop = bed.cropId ? getCrop(bed.cropId) : null;
       const cropName = crop?.name ?? 'Crop';
 
       let label = 'Tend';
       let prompt = 'Garden Bed';
       let icon = 'smart';
-      let highlight: InteractTarget['highlight'] = 'default';
+      let highlight: NonNullable<InteractTarget['highlight']> = 'default';
       let badge = false;
       let priority = 0;
 
@@ -237,25 +303,24 @@ export class InteractionSystem {
         priority = -0.08;
       }
 
-      consider(
-        {
-          id: `bed_${bed.id}`,
-          kind: 'bed',
-          label,
-          prompt,
-          icon,
-          worldPos: entry.pos.clone(),
-          highlight,
-          bedId: bed.id,
-          badge,
-        },
+      considerRaw(
+        `bed_${bed.id}`,
+        'bed',
+        label,
+        prompt,
+        icon,
+        entry.pos,
         REACH.bed,
-        priority
+        highlight,
+        priority,
+        badge,
+        bed.id
       );
     }
 
     // 2. Villagers
-    for (const v of villagerPositions) {
+    for (let i = 0; i < villagerPositions.length; i++) {
+      const v = villagerPositions[i];
       const profile = VILLAGERS[v.id];
       const vs = state.villagers[v.id];
       const chapterReady =
@@ -263,126 +328,112 @@ export class InteractionSystem {
         vs.hearts >= (HEART_THRESHOLDS[vs.chapter] ?? 1);
       const hasBadge = chapterReady || !vs.talkedToday;
 
-      consider(
-        {
-          id: `villager_${v.id}`,
-          kind: 'villager',
-          label: 'Talk',
-          prompt: profile.name,
-          icon: 'heart',
-          worldPos: v.pos.clone(),
-          highlight: 'story',
-          villagerId: v.id,
-          badge: hasBadge,
-        },
+      considerRaw(
+        `villager_${v.id}`,
+        'villager',
+        'Talk',
+        profile.name,
+        'heart',
+        v.pos,
         REACH.villager,
-        hasBadge ? 0.2 : 0.06
+        'story',
+        hasBadge ? 0.2 : 0.06,
+        hasBadge,
+        undefined,
+        v.id
       );
     }
 
     // 3. Sora's Seed & Produce Stall
-    const contractReady = state.contracts.some(
-      (c) => !c.completed && (state.harvested[c.cropId] ?? 0) >= c.qty
-    );
-    consider(
-      {
-        id: 'market_stall',
-        kind: 'market',
-        label: 'Market',
-        prompt: "Sora's Stall",
-        icon: 'market',
-        worldPos: new THREE.Vector3(
-          MARKET_INTERACT_POS.x,
-          getTerrainHeight(MARKET_INTERACT_POS.x, MARKET_INTERACT_POS.z),
-          MARKET_INTERACT_POS.z
-        ),
-        highlight: contractReady ? 'gold' : 'default',
-        badge: contractReady,
-      },
+    let contractReady = false;
+    for (let i = 0; i < state.contracts.length; i++) {
+      const c = state.contracts[i];
+      if (!c.completed && (state.harvested[c.cropId] ?? 0) >= c.qty) {
+        contractReady = true;
+        break;
+      }
+    }
+    considerRaw(
+      'market_stall',
+      'market',
+      'Market',
+      "Sora's Stall",
+      'market',
+      this.marketWorldPos,
       REACH.market,
-      contractReady ? 0.16 : 0.05
+      contractReady ? 'gold' : 'default',
+      contractReady ? 0.16 : 0.05,
+      contractReady
     );
 
     // 4. Barnaby's Timber Workshop
-    consider(
-      {
-        id: 'workshop_bench',
-        kind: 'workshop',
-        label: 'Workshop',
-        prompt: "Barnaby's Bench",
-        icon: 'build',
-        worldPos: new THREE.Vector3(
-          WORKSHOP_INTERACT_POS.x,
-          getTerrainHeight(WORKSHOP_INTERACT_POS.x, WORKSHOP_INTERACT_POS.z),
-          WORKSHOP_INTERACT_POS.z
-        ),
-        highlight: 'default',
-      },
+    considerRaw(
+      'workshop_bench',
+      'workshop',
+      'Workshop',
+      "Barnaby's Bench",
+      'build',
+      this.workshopWorldPos,
       REACH.workshop,
+      'default',
       0.05
     );
 
     // 5. Ancient Heart-Tree Shrine
     const heartTreeFresh = !state.storyFlags.heart_tree_seen;
-    consider(
-      {
-        id: 'heart_tree_shrine',
-        kind: 'heart_tree',
-        label: 'Inspect',
-        prompt: 'Ancient Heart-Tree',
-        icon: 'smart',
-        worldPos: new THREE.Vector3(
-          HEART_TREE_INTERACT_POS.x,
-          getTerrainHeight(HEART_TREE_INTERACT_POS.x, HEART_TREE_INTERACT_POS.z),
-          HEART_TREE_INTERACT_POS.z
-        ),
-        highlight: 'story',
-        badge: heartTreeFresh,
-      },
+    considerRaw(
+      'heart_tree_shrine',
+      'heart_tree',
+      'Inspect',
+      'Ancient Heart-Tree',
+      'smart',
+      this.heartTreeWorldPos,
       REACH.heartTree,
-      heartTreeFresh ? 0.18 : 0.08
+      'story',
+      heartTreeFresh ? 0.18 : 0.08,
+      heartTreeFresh
     );
 
     // 6. Homestead Mailbox
-    const unreadCount = state.letters.filter((l) => !l.read || (l.reward && !l.rewardClaimed)).length;
-    consider(
-      {
-        id: 'homestead_mailbox',
-        kind: 'mailbox',
-        label: 'Mail',
-        prompt: unreadCount > 0 ? `Mailbox (${unreadCount})` : 'Homestead Mailbox',
-        icon: 'mail',
-        worldPos: new THREE.Vector3(
-          MAILBOX_POS.x,
-          getTerrainHeight(MAILBOX_POS.x, MAILBOX_POS.z),
-          MAILBOX_POS.z
-        ),
-        highlight: unreadCount > 0 ? 'gold' : 'default',
-        badge: unreadCount > 0,
-      },
+    let unreadCount = 0;
+    for (let i = 0; i < state.letters.length; i++) {
+      const l = state.letters[i];
+      if (!l.read || (l.reward && !l.rewardClaimed)) unreadCount++;
+    }
+    considerRaw(
+      'homestead_mailbox',
+      'mailbox',
+      'Mail',
+      unreadCount > 0 ? `Mailbox (${unreadCount})` : 'Homestead Mailbox',
+      'mail',
+      this.mailboxWorldPos,
       REACH.mailbox,
-      unreadCount > 0 ? 0.14 : 0
+      unreadCount > 0 ? 'gold' : 'default',
+      unreadCount > 0 ? 0.14 : 0,
+      unreadCount > 0
     );
 
     // 7. Wooden Signposts
-    for (const sign of SIGNPOSTS) {
-      consider(
-        {
-          id: sign.id,
-          kind: 'signpost',
-          label: 'Read',
-          prompt: sign.title,
-          icon: 'season',
-          worldPos: new THREE.Vector3(sign.x, getTerrainHeight(sign.x, sign.z), sign.z),
-          highlight: 'default',
-          signId: sign.id,
-        },
+    for (let i = 0; i < SIGNPOSTS.length; i++) {
+      const sign = SIGNPOSTS[i];
+      considerRaw(
+        sign.id,
+        'signpost',
+        'Read',
+        sign.title,
+        'season',
+        this.signWorldPositions[i],
         REACH.signpost,
-        -0.05
+        'default',
+        -0.05,
+        false,
+        undefined,
+        undefined,
+        sign.id
       );
     }
 
-    return best;
+    return hasBest ? out : null;
   }
 
   public update(dt: number, target: InteractTarget | null): void {
