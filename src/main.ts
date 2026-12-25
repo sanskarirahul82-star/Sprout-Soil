@@ -42,6 +42,7 @@ import {
   getSurfaceAt,
   getZoneAt,
   resolveCollisions,
+  resolveMovement,
 } from './world/worldLayout';
 
 const WALK_SPEED = 5.4;
@@ -1341,9 +1342,9 @@ function updatePlayerMovement(dt: number): void {
   }
 
   if (currentSpeed > 0.01 && rawMag > 0.04) {
-    const nx = pos.x + moveX * currentSpeed * dt;
-    const nz = pos.z + moveZ * currentSpeed * dt;
-    const resolved = resolveCollisions(nx, nz, PLAYER_COLLIDER_RADIUS);
+    const stepX = moveX * currentSpeed * dt;
+    const stepZ = moveZ * currentSpeed * dt;
+    const resolved = resolveMovement(pos.x, pos.z, stepX, stepZ, PLAYER_COLLIDER_RADIUS);
     sceneManager.setPlayerPose(resolved.x, resolved.z, yaw);
     state.player = { x: resolved.x, z: resolved.z, yaw };
   } else if (rawMag > 0.04) {

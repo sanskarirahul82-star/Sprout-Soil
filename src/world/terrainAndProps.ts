@@ -15,6 +15,7 @@ import {
   COMPOST_POS,
   EAST_BRIDGE_RECT,
   FARMHOUSE_POS,
+  FENCE_SEGMENTS,
   GARDEN_ORIGIN,
   GRID_OFFSET,
   GRID_SPACING,
@@ -39,10 +40,12 @@ import {
   WORKSHOP_LUMBER_POS,
   WORLD_BOUNDS,
   ZONES,
+  type CircleCollider,
   getBrookCenterX,
   getTerrainHeight,
   isInBrook,
   isInsideClearZone,
+  setTreeColliders,
   isNearPath,
   type CottageDef,
   type PathSegmentDef,
@@ -1505,26 +1508,7 @@ export class TerrainAndProps {
 
   private buildInstancedPastoralFences(): void {
     // Low sunlit split-rail fences bordering homestead garden apron & roadside pasture
-    const segments: Array<{ x: number; z: number; rotY: number }> = [
-      // Homestead flanking rails
-      { x: -3.9, z: -4.95, rotY: 0 },
-      { x: 3.9, z: -4.95, rotY: 0 },
-      { x: -3.9, z: 5.15, rotY: 0 },
-      // East winding road pasture border
-      { x: 14.5, z: 5.2, rotY: -0.32 },
-      { x: 17.0, z: 6.1, rotY: -0.32 },
-      { x: 26.5, z: 9.2, rotY: -0.14 },
-      { x: 29.2, z: 9.4, rotY: 0.08 },
-      { x: 56.5, z: -2.0, rotY: 0.45 },
-      { x: 75.0, z: -5.2, rotY: -0.22 },
-      { x: 77.5, z: -4.6, rotY: -0.22 },
-      // West winding meadow road border
-      { x: -16.0, z: 6.8, rotY: -0.25 },
-      { x: -18.5, z: 7.4, rotY: -0.25 },
-      { x: -34.0, z: 4.8, rotY: 0.34 },
-      { x: -55.0, z: -3.4, rotY: 0.38 },
-      { x: -67.0, z: -7.8, rotY: 0.24 },
-    ];
+    const segments = FENCE_SEGMENTS;
 
     const woodMat = createToonMaterial({
       color: '#bc8f62',
@@ -2652,6 +2636,7 @@ export class TerrainAndProps {
     const blossomMats: THREE.Matrix4[] = [];
     const treeShadowMats: THREE.Matrix4[] = [];
     const boulderMats: THREE.Matrix4[] = [];
+    const treeColliders: CircleCollider[] = [];
     const dummy = new THREE.Object3D();
 
     const pushTree = (
@@ -2670,6 +2655,23 @@ export class TerrainAndProps {
       if (kind === 'pine') pineMats.push(dummy.matrix.clone());
       else if (kind === 'blossom') blossomMats.push(dummy.matrix.clone());
       else broadMats.push(dummy.matrix.clone());
+
+      // Register trunk circle collider for trees inside/adjacent to walkable bounds
+      if (
+        x >= WORLD_BOUNDS.minX - 3 &&
+        x <= WORLD_BOUNDS.maxX + 3 &&
+        z >= WORLD_BOUNDS.minZ - 3 &&
+        z <= WORLD_BOUNDS.maxZ + 3
+      ) {
+        const trunkRadius = (kind === 'pine' ? 0.36 : 0.38) * scale;
+        treeColliders.push({
+          kind: 'circle',
+          id: `tree_${treeColliders.length}`,
+          x,
+          z,
+          radius: trunkRadius,
+        });
+      }
 
       // Fast dark soft blob-shadow plane grounded under each tree
       dummy.position.set(x, groundY + 0.030, z);
@@ -2878,6 +2880,8 @@ export class TerrainAndProps {
       boulders.instanceMatrix.needsUpdate = true;
       this.group.add(boulders);
     }
+
+    setTreeColliders(treeColliders);
   }
 
   private buildRoadsideAndMeadowFlowers(): void {
