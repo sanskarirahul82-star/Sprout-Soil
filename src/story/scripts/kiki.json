@@ -9,13 +9,13 @@
         "k1": {
           "speaker": "kiki",
           "expression": "surprised",
-          "text": "Shh! Look beside the lily pad — a tiny green tree frog just sneezed! That means cozy rain is brewing soon!",
+          "text": "Shh! Look beside the lily pads here at the Heart-Tree Pond — a tiny green tree frog just sneezed! That means cozy rain is brewing soon!",
           "next": "k2"
         },
         "k2": {
           "speaker": "kiki",
           "expression": "happy",
-          "text": "When rain visits Cloverhollow, every outdoor bed gets soaked automatically. And the wet soil sparkles like melted chocolate!",
+          "text": "When rain visits Cloverhollow Valley, every outdoor bed gets soaked automatically. And the wet soil sparkles like melted chocolate!",
           "choices": [
             {
               "label": "Want to forage together sometimes?",
@@ -32,7 +32,7 @@
         "k3": {
           "speaker": "kiki",
           "expression": "proud",
-          "text": "Yes!! I'm practically bursting! Starting at 2 hearts I'll sneak over to water dry plots for you whenever I pass by!"
+          "text": "Yes!! I'm practically bursting! Starting at 2 hearts I'll sneak down the mossy trail to water dry plots for you!"
         },
         "k3b": {
           "speaker": "kiki",
@@ -49,13 +49,13 @@
         "k1": {
           "speaker": "kiki",
           "expression": "happy",
-          "text": "Ta-da! Found the fluffiest pine-needle compost behind the wishing well! Crops grow WAY faster with a scoop of this stuff.",
+          "text": "Ta-da! Found the fluffiest pine-needle compost along the mossy trail to the Heart-Tree Pond! Crops grow WAY faster with a scoop of this stuff.",
           "next": "k2"
         },
         "k2": {
           "speaker": "kiki",
           "expression": "blush",
-          "text": "I saved half my basket just for you. Don't tell Barnaby — I accidentally stepped in his sawdust pile to get it.",
+          "text": "I saved half my basket just for you, Rowan. Don't tell Barnaby — I accidentally tracked pond moss onto his Timber Workshop porch!",
           "effects": { "hearts": { "kiki": 70 }, "compost": 3, "seeds": { "blueberry": 2 } }
         }
       }
@@ -68,7 +68,7 @@
         "k1": {
           "speaker": "kiki",
           "expression": "thoughtful",
-          "text": "Did you know fireflies only gather around gardens where people laugh out loud? Yours has the biggest cloud I've ever seen!",
+          "text": "Did you know fireflies only gather around gardens where people laugh out loud? Yours and the Heart-Tree Pond have the biggest cloud I've ever seen!",
           "next": "k2"
         },
         "k2": {
@@ -87,13 +87,13 @@
         "k1": {
           "speaker": "kiki",
           "expression": "proud",
-          "text": "I officially dub you Honorary Forest Sprite of Cloverhollow! Your mushroom beret is invisible so it won't mess up your hair.",
+          "text": "I officially dub you Honorary Forest Sprite of Cloverhollow Valley! Your mushroom beret is invisible so it won't squish your straw hat, Rowan.",
           "next": "k2"
         },
         "k2": {
           "speaker": "kiki",
           "expression": "blush",
-          "text": "Thank you for making this valley feel like home, forever and ever.",
+          "text": "Thank you for waking the Heart-Tree and making this valley feel like home, forever and ever.",
           "effects": { "hearts": { "kiki": 100 }, "compost": 4, "seeds": { "ambersquash": 1 } }
         }
       }

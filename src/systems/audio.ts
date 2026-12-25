@@ -23,6 +23,7 @@ export class AudioManager {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
   private rainGain: GainNode | null = null;
+  private noiseBuffer: AudioBuffer | null = null;
   private musicEnabled = true;
   private sfxEnabled = true;
   private bgmTimer = 0;
@@ -38,11 +39,23 @@ export class AudioManager {
       this.masterGain = this.ctx.createGain();
       this.masterGain.gain.value = 0.65;
       this.masterGain.connect(this.ctx.destination);
+      this.initNoiseBuffer();
       this.initRainNoise();
     }
     if (this.ctx.state === 'suspended') {
       void this.ctx.resume();
     }
+  }
+
+  private initNoiseBuffer(): void {
+    if (!this.ctx) return;
+    const len = Math.max(1, Math.floor(this.ctx.sampleRate * 0.25));
+    const buffer = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+    this.noiseBuffer = buffer;
   }
 
   private initRainNoise(): void {
@@ -211,6 +224,69 @@ export class AudioManager {
   public playHeartUp(): void {
     [587.33, 739.99, 880.0, 1174.66].forEach((f, i) => {
       this.tone(f, 0.34, 'triangle', 0.1, undefined, i * 0.07);
+    });
+  }
+
+  public playFootstep(surface: 'grass' | 'stone' | 'wood' = 'grass'): void {
+    if (!this.sfxEnabled || !this.ctx || !this.masterGain || this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime;
+    const pitchJitter = 0.92 + Math.random() * 0.16;
+
+    // Soft surface noise transient
+    if (this.noiseBuffer) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const filter = this.ctx.createBiquadFilter();
+      const gain = this.ctx.createGain();
+
+      if (surface === 'grass') {
+        filter.type = 'bandpass';
+        filter.frequency.value = 1450 * pitchJitter;
+        filter.Q.value = 0.7;
+        gain.gain.setValueAtTime(0.0001, t);
+        gain.gain.linearRampToValueAtTime(0.036, t + 0.012);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.085);
+      } else if (surface === 'stone') {
+        filter.type = 'bandpass';
+        filter.frequency.value = 2100 * pitchJitter;
+        filter.Q.value = 1.6;
+        gain.gain.setValueAtTime(0.0001, t);
+        gain.gain.linearRampToValueAtTime(0.042, t + 0.005);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
+      } else {
+        filter.type = 'lowpass';
+        filter.frequency.value = 950 * pitchJitter;
+        filter.Q.value = 1.2;
+        gain.gain.setValueAtTime(0.0001, t);
+        gain.gain.linearRampToValueAtTime(0.045, t + 0.006);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.065);
+      }
+
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.masterGain);
+      const maxOffset = Math.max(0, this.noiseBuffer.duration - 0.11);
+      src.start(t, Math.random() * maxOffset, 0.1);
+    }
+
+    // Subtle body thump matching ground hardness
+    if (surface === 'stone') {
+      this.tone(185 * pitchJitter, 0.04, 'triangle', 0.045, 92);
+    } else if (surface === 'wood') {
+      this.tone(142 * pitchJitter, 0.058, 'triangle', 0.06, 76);
+    } else {
+      this.tone(98 * pitchJitter, 0.045, 'sine', 0.025, 62);
+    }
+  }
+
+  public playZoneTransition(): void {
+    const scale = SCALES[this.currentPhase];
+    const notes = [scale[0], scale[2], scale[4], scale[0] * 2];
+    notes.forEach((f, i) => {
+      this.tone(f, 0.58, 'sine', 0.048 - i * 0.005, undefined, i * 0.085);
+      if (i >= 2) {
+        this.tone(f * 1.5, 0.45, 'triangle', 0.018, undefined, i * 0.085 + 0.04);
+      }
     });
   }
 }

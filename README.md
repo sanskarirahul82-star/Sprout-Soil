@@ -1,34 +1,38 @@
 # Sprout & Soil
 
-A cozy, mobile-first **3D gardening simulation and DDLC-style visual novel** built with **Vite + TypeScript + Three.js + Capacitor (Android)** and self-hosted **Over-The-Air (OTA) updates** powered by `@capgo/capacitor-updater`.
+A cozy, **landscape (horizontal) third-person open-world 3D farming RPG and DDLC-style visual novel** built with **Vite + TypeScript + Three.js + Capacitor (Android)** and self-hosted **Over-The-Air (OTA) updates** powered by `@capgo/capacitor-updater`.
 
 ---
 
 ## Features
 
-- **Living 3D Cottagecore World (`src/world/`)**
-  - WebGLRenderer with ACES Filmic tone mapping, soft PCF shadows, capped DPR (`<= 2`), and subtle `UnrealBloomPass` post-processing.
-  - Stylized farmhouse with glowing dusk windows and curling chimney smoke, rotating wooden windmill, crystal pond with lily pads & lotuses, market stall, wishing well, garden lanterns, swaying pine & fruit trees, and instanced wind-swaying grass blades.
-  - Dynamic **Morning → Golden Hour → Sunset → Starry Night** lighting cycle, drifting clouds, rain showers (auto-waters outdoor beds + wet soil sheen), daytime golden pollen motes, night fireflies, and animated butterflies.
-  - Touch-friendly orbit, pan, pinch-to-zoom camera clamped to homestead bounds, plus raycast tapping directly on garden beds, villagers, and the market stall.
+- **Painterly Cel-Shaded Ghibli-Inspired 3D World (`src/world/`)**
+  - Cohesive `MeshToonMaterial` rendering with a shared 3-tone gradient map, warm golden-hour rim lighting, and hand-painted procedural `<canvas>` textures (brushstroke meadow grass, cobblestone village paths, dirt trails, weathered timber planks, mossy stone, terracotta tiled roofs, dry/wet soil, bark, plaster).
+  - ACES Filmic tone mapping, texel-snapped PCF soft shadows tracking Rowan, atmospheric golden-hour `FogExp2`, sky dome (`185m` radius), swaying stylized trees, instanced wildflowers & grass, wooden signposts, dusk-glowing lanterns, rain showers, golden pollen motes, night fireflies, and animated butterflies.
+  - Playable 3D character **Rowan** (woven straw hat, denim overalls, rolled explorer backpack, glowing belt lantern at dusk, animated walking/bobbing legs & arms, interact swing) with a smooth spring-damped third-person follow camera and gentle collision bounds.
+
+- **4 Connected Open-World Valley Zones (`src/world/worldLayout.ts`)**
+  1. **Rowan's Homestead:** Farmhouse with curling chimney smoke, windmill, wishing well, compost bin, beehives, mailbox, and 16 raised 3D garden beds with unlockable Glass Greenhouse.
+  2. **Oakhaven Market Square:** Walk east to **Sora's Seed & Produce Stall** to buy seeds, sell harvested crops, and fulfill daily contracts.
+  3. **Barnaby's Timber Workshop:** Walk west to commission raised garden beds, copper sprinklers, beehives, the greenhouse, compost, and watering can upgrades.
+  4. **The Ancient Heart-Tree & Pond:** Walk north across the wooden footbridge to the mystical clearing where **Mei** researches the valley's fading magic (and **Kiki** forages along the mossy trail).
+
+- **Controls**
+  - **Mobile Landscape (`sensorLandscape` + safe-area insets):** Bottom-left virtual thumbstick to walk/jog, bottom-right context-sensitive **Interact** button (lights up near garden beds, villagers, shops, signposts, mailbox, and the Heart-Tree shrine), plus quick seed & compost chips when tending beds. Drag on the sky/world to orbit the camera.
+  - **Desktop:** `WASD` / Arrow keys to move, `Shift` to sprint, `E` / `Space` to Interact (or advance dialogue), `1–9` to pick dialogue choices or owned seeds, `Q` / `Tab` to cycle seeds, `C` to toggle compost mode, `Esc` to close sheets or open Settings, and mouse drag / wheel to orbit & zoom. Clicking nearby targets also works as a friendly fallback.
 
 - **Deep, Endless Gardening Progression (`src/crops/`, `src/systems/`)**
-  - Begin with **1 overgrown weed-choked raised bed**, a rusty watering can, and Cream Turnip seeds.
-  - Clear weeds → Till soil → Plant → Water → Compost → Harvest with pooled 3D particle bursts and Capacitor haptic feedback.
-  - Expand up to **16 raised garden beds**, unlock the **Glass Greenhouse** (protects back row from winter frost + growth boost), **Copper Sprinklers** (auto-waters self + adjacent beds), **Beehives** (orbiting bees boost growth & hybrid discovery), and **Watering Can Tiers 1–4**.
+  - Clear weeds → Till soil → Plant → Water → Compost → Harvest with pooled 3D particle bursts, surface-aware footsteps (`grass`, `stone`, `wood`), zone-entry chimes & banners, and Capacitor haptic feedback.
   - **19 distinct crops** across vegetables, berries, flowers, dwarf orchard trees, **rare cross-pollinated hybrids** (`Moonberry`, `Sunblossom`, `Amber Squash`, `Starlight Turnip`), and prestige heirlooms (`Golden Rose`).
-  - Dynamic daily village market with trend indicators (`▲`, `▼`, `SURGE`) and Neighbor Bulk Contracts.
-  - **New Season (Prestige)** loop for Year 2, Year 3, … awarding permanent **Golden Heirloom Seeds**, unlocking mythic crops, and cosmetic homestead upgrades.
+  - **New Season (Prestige)** loop for Year 2, Year 3, … awarding permanent **Golden Heirloom Seeds**, mythic crops, and cosmetic homestead upgrades.
 
 - **DDLC-Style Visual Novel & Neighbors (`src/story/`, `src/ui/`)**
-  - Translucent cream dialogue box, floating color-coded nameplate with heart badge, smooth typewriter reveal with pitch-tuned voice blips, tap-to-fast-forward / advance, blinking continue arrow, and branching choices.
-  - Layered expressive SVG character portraits (`happy`, `blush`, `surprised`, `thoughtful`, `proud`) for **Mei (Botanist)**, **Barnaby (Carpenter)**, **Sora (Merchant)**, and **Kiki (Forager)**.
-  - Hearts 1–10 with real gameplay perks, 4-chapter story arcs per villager, seasonal festivals, endless procedural daily letters, and dynamic visits.
+  - Side-by-side landscape visual novel overlay with layered SVG portraits (`happy`, `blush`, `surprised`, `thoughtful`, `proud`), typewriter text with voice blips, branching choices, and wooden signpost cards.
+  - Hearts 1–10 with real gameplay perks, 4-chapter story arcs for **Mei**, **Barnaby**, **Sora**, and **Kiki**, seasonal festivals, daily letters, and Heart-Tree lore.
 
-- **Self-Hosted OTA Updates (Free via GitHub Pages)**
-  - Configured with `autoUpdate: false` in `capacitor.config.ts`.
-  - Checks `https://sanskarirahul82-star.github.io/Sprout-Soil/ota/version.json` on launch and via **Settings → Check for Updates**.
-  - Calls `CapacitorUpdater.notifyAppReady()` on boot for automatic rollback protection.
+- **Preserved Persistence, Audio & Self-Hosted OTA Updates**
+  - Automatic `localStorage` save/load (including Rowan's position & yaw), JSON export/import backup, and procedural Web Audio BGM/rain/SFX.
+  - Configured with `autoUpdate: false` in `capacitor.config.ts`, checking `https://sanskarirahul82-star.github.io/Sprout-Soil/ota/version.json` on boot and via **Settings → Check for Updates**, with `CapacitorUpdater.notifyAppReady()` rollback protection.
 
 ---
 
@@ -39,7 +43,7 @@ npm install
 npm run dev
 ```
 
-Build and typecheck:
+Typecheck and build:
 
 ```bash
 npm run build
@@ -48,7 +52,7 @@ npm run build
 Sync to Android:
 
 ```bash
-npm run cap:sync
+npx cap sync android
 ```
 
 ---

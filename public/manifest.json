@@ -3,7 +3,7 @@
   "short_name": "Sprout & Soil",
   "start_url": "./",
   "display": "standalone",
-  "orientation": "any",
+  "orientation": "landscape",
   "background_color": "#f5ebd8",
   "theme_color": "#7cb06c",
   "icons": [

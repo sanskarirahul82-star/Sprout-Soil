@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { CropDefinition } from '../systems/types';
+import { createFlatToonMaterial } from '../world/toonMaterials';
 
 // Shared low-poly friendly geometries to minimize memory & draw calls
 const seedGeo = new THREE.SphereGeometry(0.048, 6, 5);
@@ -17,24 +18,29 @@ const SLOTS: Array<[number, number]> = [
   [0.36, 0.34],
 ];
 
-const matCache = new Map<string, THREE.MeshStandardMaterial>();
-function getMat(hex: string, emissiveHex?: string, emissiveIntensity = 0, roughness = 0.72): THREE.MeshStandardMaterial {
-  const key = `${hex}_${emissiveHex ?? ''}_${emissiveIntensity}_${roughness}`;
+const matCache = new Map<string, THREE.MeshToonMaterial>();
+function getMat(
+  hex: string,
+  emissiveHex?: string,
+  emissiveIntensity = 0,
+  rimStrength = 0.22,
+  rimColor?: string
+): THREE.MeshToonMaterial {
+  const key = `${hex}_${emissiveHex ?? ''}_${emissiveIntensity}_${rimStrength}_${rimColor ?? ''}`;
   let m = matCache.get(key);
   if (!m) {
-    m = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(hex),
-      roughness,
-      metalness: 0.02,
-      emissive: emissiveHex ? new THREE.Color(emissiveHex) : new THREE.Color(0x000000),
-      emissiveIntensity,
+    m = createFlatToonMaterial(hex, {
+      emissive: emissiveHex,
+      emissiveIntensity: emissiveHex ? emissiveIntensity : 0,
+      rimStrength,
+      rimColor,
     });
     matCache.set(key, m);
   }
   return m;
 }
 
-function addSprout(parent: THREE.Group, foliageMat: THREE.MeshStandardMaterial, scale = 1): void {
+function addSprout(parent: THREE.Group, foliageMat: THREE.MeshToonMaterial, scale = 1): void {
   const stem = new THREE.Mesh(sproutStemGeo, foliageMat);
   stem.position.y = 0.08 * scale;
   stem.scale.setScalar(scale);
@@ -56,10 +62,30 @@ function addSprout(parent: THREE.Group, foliageMat: THREE.MeshStandardMaterial, 
 
 function buildFruitBody(crop: CropDefinition, stage: number): THREE.Group {
   const g = new THREE.Group();
-  const primary = getMat(crop.primaryColor, crop.isHybrid || crop.isHeirloom ? crop.secondaryColor : undefined, crop.isHybrid || crop.isHeirloom ? 0.35 : 0, crop.isHeirloom ? 0.35 : 0.65);
-  const secondary = getMat(crop.secondaryColor, crop.isHeirloom ? crop.accentColor : undefined, crop.isHeirloom ? 0.25 : 0, 0.6);
-  const foliage = getMat(crop.foliageColor);
-  const accent = getMat(crop.accentColor, crop.isHybrid || crop.isHeirloom ? crop.accentColor : undefined, crop.isHybrid || crop.isHeirloom ? 0.4 : 0, 0.5);
+  const isSpecial = Boolean(crop.isHybrid || crop.isHeirloom);
+  const rim = isSpecial ? 0.38 : 0.24;
+  const primary = getMat(
+    crop.primaryColor,
+    isSpecial ? crop.secondaryColor : undefined,
+    isSpecial ? 0.35 : 0,
+    rim,
+    isSpecial ? crop.accentColor : '#fff0c4'
+  );
+  const secondary = getMat(
+    crop.secondaryColor,
+    crop.isHeirloom ? crop.accentColor : undefined,
+    crop.isHeirloom ? 0.28 : 0,
+    isSpecial ? 0.34 : 0.2,
+    isSpecial ? crop.accentColor : '#fff0c4'
+  );
+  const foliage = getMat(crop.foliageColor, undefined, 0, 0.18, '#e8ffbe');
+  const accent = getMat(
+    crop.accentColor,
+    isSpecial ? crop.accentColor : undefined,
+    isSpecial ? 0.42 : 0,
+    isSpecial ? 0.42 : 0.24,
+    '#fff8d6'
+  );
 
   const ripe = stage >= 4;
   const s = stage === 3 ? 0.72 : 1.0;
@@ -159,7 +185,7 @@ function buildFruitBody(crop: CropDefinition, stage: number): THREE.Group {
     case 'blueberry':
     case 'moonberry':
     case 'tomato': {
-      // Lush bush
+      // Lush berry/vine bush
       const bushPositions: Array<[number, number, number, number]> = [
         [0, 0.17, 0, 1.35],
         [-0.09, 0.14, 0.07, 0.9],
@@ -297,7 +323,7 @@ function buildFruitBody(crop: CropDefinition, stage: number): THREE.Group {
     case 'apple':
     case 'peach': {
       // Dwarf potted orchard tree
-      const trunk = new THREE.Mesh(cylinderGeo, getMat('#8c5d3a'));
+      const trunk = new THREE.Mesh(cylinderGeo, getMat('#8c5d3a', undefined, 0, 0.16));
       trunk.position.y = 0.26 * s;
       trunk.scale.set(1.1, 1.15 * s, 1.1);
       trunk.castShadow = true;
@@ -357,7 +383,7 @@ function buildFruitBody(crop: CropDefinition, stage: number): THREE.Group {
 }
 
 /**
- * Generates a 3D cluster for a raised bed at growth stage 0..4:
+ * Generates a cel-shaded 3D cluster for a raised bed at growth stage 0..4:
  * 0 = freshly planted seeds
  * 1 = tender sprouts
  * 2 = growing leafy stems
@@ -368,8 +394,8 @@ export function buildCropCluster(crop: CropDefinition, stage: number): THREE.Gro
   const cluster = new THREE.Group();
   cluster.name = `crop_${crop.id}_s${stage}`;
 
-  const foliageMat = getMat(crop.foliageColor);
-  const seedMat = getMat('#d9bc8c');
+  const foliageMat = getMat(crop.foliageColor, undefined, 0, 0.18, '#e8ffbe');
+  const seedMat = getMat('#e3c694', undefined, 0, 0.16);
 
   // Orchard trees occupy center-ish gracefully (2 trees per bed)
   const positions: Array<[number, number]> =

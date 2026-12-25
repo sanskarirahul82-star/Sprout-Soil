@@ -21,7 +21,7 @@ export const VILLAGERS: Record<VillagerId, VillagerProfile> = {
     nameplateBg: '#eaf7ec',
     borderColor: '#69ad7c',
     favoriteCrops: ['lavender', 'moonberry', 'sunblossom', 'carrot'],
-    bio: 'Gentle herbalist cataloging every cross-pollinated bloom in Cloverhollow.',
+    bio: 'Gentle herbalist researching the Ancient Heart-Tree’s fading magic and cataloging every bloom in Cloverhollow Valley.',
     perkSummary: (h) =>
       `-${Math.min(35, Math.round(h * 3.5))}% seed cost · +${Math.round(h * 3)}% hybrid pollination`,
   },
@@ -33,7 +33,7 @@ export const VILLAGERS: Record<VillagerId, VillagerProfile> = {
     nameplateBg: '#fdf0e2',
     borderColor: '#d4864b',
     favoriteCrops: ['pumpkin', 'turnip', 'apple', 'corn'],
-    bio: 'Warm-hearted builder who repairs cottages, sprinklers, and dream greenhouses.',
+    bio: 'Warm-hearted builder at the west Timber Workshop who crafts beds, sprinklers, and dream greenhouses.',
     perkSummary: (h) =>
       `-${Math.min(40, h * 4)}% cost on beds, sprinklers, beehives & greenhouse`,
   },
@@ -45,7 +45,7 @@ export const VILLAGERS: Record<VillagerId, VillagerProfile> = {
     nameplateBg: '#eef1fc',
     borderColor: '#7a8ed1',
     favoriteCrops: ['strawberry', 'peach', 'sunflower', 'trufflerose'],
-    bio: 'Clever traveler with a sunlit awning, keen nose for rare crops, and tea stories.',
+    bio: 'Clever traveler tending her striped stall in Oakhaven Market Square with rare seeds and tea stories.',
     perkSummary: (h) =>
       `+${h * 4}% market sell prices${h >= 3 ? ' · Exotic contracts unlocked' : ' · Exotic contracts at ♥3'}`,
   },
@@ -57,7 +57,7 @@ export const VILLAGERS: Record<VillagerId, VillagerProfile> = {
     nameplateBg: '#fdecef',
     borderColor: '#de7891',
     favoriteCrops: ['blueberry', 'melon', 'tomato', 'ambersquash'],
-    bio: 'Spirited mushroom-beret explorer who whispers to rain clouds and fireflies.',
+    bio: 'Spirited mushroom-beret explorer wandering the mossy trail to the Heart-Tree Pond.',
     perkSummary: (h) =>
       h >= 4
         ? 'Auto-waters dry beds & gifts compost/mystery seeds'

@@ -70,7 +70,7 @@
       "f2": {
         "speaker": "sora",
         "expression": "proud",
-        "text": "Winter crops fetch higher prices at my stall too. Here's a hot-cocoa stipend to keep those spirits bright!",
+        "text": "Winter crops fetch higher prices at my stall in Oakhaven Market Square too. Here's a hot-cocoa stipend to keep those spirits bright!",
         "effects": { "coins": 90, "compost": 2, "hearts": { "kiki": 20, "sora": 20 } }
       }
     }
@@ -83,7 +83,7 @@
       "p1": {
         "speaker": "mei",
         "expression": "surprised",
-        "text": "Do you hear the wind chimes? Cloverhollow has turned into a brand-new Year, glistening with Golden Heirloom Seeds!",
+        "text": "Do you hear the Heart-Tree's wind chimes, Rowan? Cloverhollow Valley has turned into a brand-new Year, glistening with Golden Heirloom Seeds!",
         "next": "p2"
       },
       "p2": {
@@ -95,7 +95,7 @@
       "p3": {
         "speaker": "sora",
         "expression": "happy",
-        "text": "Even rarer heirloom blooms unlock in higher Years — Starlight Turnips, Golden Roses, and endless village stories!",
+        "text": "Even rarer heirloom blooms unlock in higher Years — Starlight Turnips, Golden Roses, and endless valley stories!",
         "next": "p4"
       },
       "p4": {

@@ -32,13 +32,13 @@
         "b3": {
           "speaker": "barnaby",
           "expression": "happy",
-          "text": "You got it! Just tap any staked plot or open the Build drawer. The better pals we are, the softer my timber prices get!",
+          "text": "You got it! Just walk up to any staked plot, or stroll west over to my Timber Workshop workbench to commission upgrades. The better pals we are, the softer my timber prices get!",
           "effects": { "compost": 1 }
         },
         "b3b": {
           "speaker": "barnaby",
           "expression": "surprised",
-          "text": "Oh, the Greenhouse is my proudest blueprint! It spans the entire back row — keeps winter frost away and doubles growth speed. We'll raise it together!"
+          "text": "Oh, the Greenhouse is my proudest blueprint! It spans the entire back row — keeps winter frost away and boosts growth speed. Come check the plans at my Timber Workshop anytime!"
         }
       }
     },
@@ -56,7 +56,7 @@
         "b2": {
           "speaker": "barnaby",
           "expression": "proud",
-          "text": "I've been hammering out spinning Copper Sprinklers. One sprinkler keeps its own bed AND every neighbor touching it glistening wet!",
+          "text": "I've been hammering out spinning Copper Sprinklers right here at the workshop. One sprinkler keeps its own bed AND every neighbor touching it glistening wet!",
           "choices": [
             {
               "label": "Barnaby, you're a lifesaver!",
@@ -68,7 +68,7 @@
         "b3": {
           "speaker": "barnaby",
           "expression": "blush",
-          "text": "Aw, shucks, I just like hearing water hiss over warm loam. Here's a little coin rebate toward your next upgrade!"
+          "text": "Aw, shucks, I just like hearing water hiss over warm loam. Here's a little coin rebate toward your next workshop commission!"
         }
       }
     },
@@ -80,16 +80,16 @@
         "b1": {
           "speaker": "barnaby",
           "expression": "thoughtful",
-          "text": "Between you and me, I almost stopped carpentry two autumns ago. Nobody wanted anything built with patience anymore.",
+          "text": "Between you and me, I almost locked up my Timber Workshop two autumns ago. Nobody wanted anything built with patience anymore.",
           "next": "b2"
         },
         "b2": {
           "speaker": "barnaby",
           "expression": "happy",
-          "text": "Then you moved into this cottage and turned a single weed patch into something folks walk miles to see. Kept my hands busy and my heart full.",
+          "text": "Then you moved into the homestead, Rowan, and turned a single weed patch into something folks walk miles from Oakhaven to see. Kept my hands busy and my heart full.",
           "choices": [
             {
-              "label": "You built the soul of Cloverhollow.",
+              "label": "You built the soul of Cloverhollow Valley.",
               "next": "b3",
               "effects": { "hearts": { "barnaby": 90 }, "seeds": { "pumpkin": 2, "corn": 2 } }
             }
@@ -110,7 +110,7 @@
         "b1": {
           "speaker": "barnaby",
           "expression": "proud",
-          "text": "Look at that craftsmanship! Windmill turning, bees humming, soil dark as espresso. My granddad would tip his flannel cap to you.",
+          "text": "Look at that craftsmanship! Windmill turning, bees humming, soil dark as espresso. My granddad would tip his flannel cap to you, Rowan.",
           "next": "b2"
         },
         "b2": {
